@@ -1,20 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">空间文件柜</string>
-    <string name="tab_hello">问候</string>
-    <string name="tab_craft">规格</string>
-    <string name="tab_windows">多窗</string>
-    <string name="heading_hello">你好，空间</string>
-    <string name="heading_craft">干净的白色液态玻璃</string>
-    <string name="heading_windows">一个主窗口，多个空间窗口</string>
-    <string name="subtitle_spec">VibeLab Starter · PICO Spatial Compose 6.3.4 · 主窗口 + 独立第二窗口 + Subwindow · ≥60dp 热区</string>
-    <string name="action_greet">打个招呼</string>
-    <string name="action_play_audio_cue">试听提示音</string>
-    <string name="action_open_second_window">打开第二窗口</string>
-    <string name="action_open_inspector">打开右侧检视窗</string>
-    <string name="action_close_inspector">关闭侧窗</string>
-    <string name="action_reset_counter">重置计数</string>
-    <string name="inspector_title">计数详情</string>
-    <string name="second_window_title">第二窗口</string>
-    <string name="status_ready">准备就绪 · Hello Space</string>
 </resources>

@@ -11,12 +11,12 @@ Node):
 
 Default source selection (no flags): the script first looks for the real Compose
 screens rendered by `./gradlew :app:recordStoreScreens` into
-`store/screens/real-*.png` and composites `real-hello-zh.png` into the wide
-poster and `real-windows-zh.png` into detail-1 (aspect-matched frames, no
-cropping of the UI). When those files are absent it falls back to the built-in
-clean mock of the Hello Space two-window UI so the template still ships
-spec-valid placeholder material, and prints/stamps the notice
-「当前为示意界面」.
+`store/screens/real-*.png` and composites `real-cabinet-zh.png` (W1 file cabinet)
+into the wide poster and `real-preview-image-zh.png` (W2 preview + transfers)
+into detail-1 (aspect-matched frames, no cropping of the UI). When those files
+are absent it falls back to the built-in clean mock of the two-window UI so the
+pipeline still ships spec-valid placeholder material, and prints/stamps the
+notice 「当前为示意界面」.
 
 Pass a real headset screenshot with --screenshot (any size; it is always
 scaled in full proportion into the aspect-matched glass frame with no edge
@@ -906,15 +906,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-dir", type=Path, default=None, help="Output directory (default: <root>/store)")
     parser.add_argument("--screenshot", type=Path, default=None, help="Real screenshot PNG/JPG (any size)")
     parser.add_argument("--font", type=Path, default=None, help="TTF/OTF font (default: bundled Noto Sans SC)")
-    parser.add_argument("--title", default="你好，空间", help="Chinese title")
-    parser.add_argument("--title-en", default="Hello Space", help="English title")
+    parser.add_argument("--title", default="空间文件柜", help="Chinese title")
+    parser.add_argument("--title-en", default="SpatialFiles", help="English title")
     parser.add_argument(
         "--subtitle",
-        default="最小高质量 PICO Spatial Compose 模板：主窗口 + 独立第二窗口多窗协同，"
-        "中英双语、减少透明度、60dp 热区与 R1001 图标管线。",
+        default="白色液态玻璃空间文件柜：SAF / USB / SMB 来源导航、目录树与网格、"
+        "独立预览窗与五态传输，中英双语、降低透明度、大字号与 60dp 热区。",
     )
-    parser.add_argument("--caption", default="多窗口协同 · 状态实时同步")
-    parser.add_argument("--caption-en", default="Multi-window spatial app with synced state")
+    parser.add_argument("--caption", default="主窗 + 独立预览窗 · 状态实时同步")
+    parser.add_argument("--caption-en", default="W1 cabinet + W2 preview with synced state")
     args = parser.parse_args(argv)
 
     root = args.root.resolve()
@@ -937,17 +937,17 @@ def main(argv: list[str] | None = None) -> int:
         real_screens = discover_real_screens(root)
         hero_path = pick_real_screen(
             real_screens,
-            "real-hello-zh.png",
-            "real-hello-en.png",
-            "real-craft-zh.png",
-            "real-windows-zh.png",
+            "real-cabinet-zh.png",
+            "real-cabinet-en.png",
+            "real-first-run-zh.png",
+            "real-smb-form-zh.png",
         )
         detail_path = pick_real_screen(
             real_screens,
-            "real-windows-zh.png",
-            "real-hello-zh.png",
-            "real-second-window-zh.png",
-            "real-craft-zh.png",
+            "real-preview-image-zh.png",
+            "real-transfers-zh.png",
+            "real-preview-zip-zh.png",
+            "real-cabinet-list-zh.png",
         )
         if hero_path is not None and detail_path is not None:
             screenshot = Image.open(hero_path)

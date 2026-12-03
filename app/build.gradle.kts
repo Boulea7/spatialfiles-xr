@@ -138,7 +138,7 @@ tasks.withType<Test>().configureEach {
 //   JAVA_HOME=... ANDROID_HOME=... ./gradlew :app:recordStoreScreens
 tasks.register<Test>("recordStoreScreens") {
     group = "store"
-    description = "Render the real Hello Space Compose screens on the JVM into store/screens/real-*.png."
+    description = "Render the real SpatialFiles Compose screens on the JVM into store/screens/real-*.png."
     val unitTest = tasks.named("testDebugUnitTest").get() as Test
     testClassesDirs = unitTest.testClassesDirs
     classpath = unitTest.classpath

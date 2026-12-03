@@ -1,0 +1,309 @@
+package io.github.boulea7.spatialfiles.state
+
+import io.github.boulea7.spatialfiles.core.model.AppLocale
+import io.github.boulea7.spatialfiles.core.model.AppSettings
+import io.github.boulea7.spatialfiles.core.model.FontScale
+import io.github.boulea7.spatialfiles.core.model.SortField
+import io.github.boulea7.spatialfiles.core.smb.SmbConnectError
+import io.github.boulea7.spatialfiles.core.smb.SmbIssueCode
+import io.github.boulea7.spatialfiles.core.smb.SmbForm
+import io.github.boulea7.spatialfiles.core.path.FileNameValidation
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * [FileCabinetController] 状态机与 W1/W2 共享语义的 JVM 测试（SPEC §12 验收中
+ * 导航/返回、i18n 即时切换、CRUD 刷新、SMB 校验探针、传输状态接线）。
+ * 控制器不依赖 Android Context；Compose snapshot 状态在纯 JUnit 下可读写。
+ */
+class FileCabinetControllerTest {
+
+    private fun controller(): FileCabinetController = FileCabinetController()
+
+    @Test
+    fun defaultsToChineseAndTogglesEnglishInstantly() {
+        val c = controller()
+        assertEquals(AppLocale.ZH_CN, c.locale)
+        assertEquals("空间文件柜", c.copy.brandName)
+        c.toggleLocale()
+        assertEquals(AppLocale.EN, c.locale)
+        assertEquals("SpatialFiles", c.copy.brandName)
+        c.toggleLocale()
+        assertEquals(AppLocale.ZH_CN, c.locale)
+    }
+
+    @Test
+    fun settingsChangesAreExposedAndPersistedViaSink() {
+        val c = controller()
+        val saved = mutableListOf<AppSettings>()
+        c.attachSettingsPersistence { saved += it }
+        c.setReduceTransparency(true)
+        c.setFontScale(FontScale.XLARGE)
+        c.setHapticsEnabled(false)
+        c.setAudioEnabled(false)
+        assertTrue(c.opaqueSurfaces)
+        assertEquals(1.3f, c.fontScaleFactor, 0.001f)
+        assertFalse(c.hapticsEnabled)
+        assertFalse(c.audioEnabled)
+        assertEquals(4, saved.size)
+        assertTrue(saved.last().reduceTransparency)
+        assertEquals(FontScale.XLARGE, saved.last().fontScale)
+    }
+
+    @Test
+    fun selectingSourceLoadsSortedEntriesWithDirectoriesFirst() {
+        val c = controller()
+        c.selectSource(CabinetFixtures.localSourceId())
+        assertEquals(CabinetFixtures.localSourceId(), c.activeSourceId)
+        val names = c.visibleEntries.map { it.name }
+        // 目录排在文件之前（FileSorter 目录优先）。
+        val firstFileIndex = names.indexOfFirst { it.endsWith(".pdf") || it.endsWith(".png") }
+        val lastDirectoryIndex = names.indexOfLast { it == "空文件夹" || it == "归档" }
+        assertTrue("directories should precede files: $names", lastDirectoryIndex < firstFileIndex)
+        assertTrue(names.contains("空间文件柜-功能清单.pdf"))
+        // 默认名称升序。
+        assertEquals(SortField.NAME, c.sort.field)
+    }
+
+    @Test
+    fun searchFiltersCurrentDirectoryBySubstring() {
+        val c = controller()
+        c.selectSource(CabinetFixtures.localSourceId())
+        c.setSearch("pdf")
+        val names = c.visibleEntries.map { it.name }
+        assertEquals(listOf("空间文件柜-功能清单.pdf"), names)
+        c.setSearch("不存在的关键词xyz")
+        assertTrue(c.visibleEntries.isEmpty())
+        c.setSearch("")
+        assertTrue(c.visibleEntries.size > 10)
+    }
+
+    @Test
+    fun directoryDrilldownBreadcrumbsAndBackStackWork() {
+        val c = controller()
+        c.selectSource(CabinetFixtures.localSourceId())
+        val thesis = c.entries.first { it.name == "毕设资料" }
+        c.enterEntry(thesis)
+        assertEquals("毕设资料", c.currentPath)
+        assertEquals(2, c.crumbs.size)
+        assertTrue(c.entries.any { it.name == "开题报告.pdf" })
+        // 再下钻一层。
+        val data = c.entries.first { it.name == "数据" }
+        c.enterEntry(data)
+        assertEquals("毕设资料/数据", c.currentPath)
+        assertEquals(3, c.crumbs.size)
+        assertTrue(c.browseBack())
+        assertEquals("毕设资料", c.currentPath)
+        assertTrue(c.browseBack())
+        assertEquals("", c.currentPath)
+        assertEquals(1, c.crumbs.size)
+        assertFalse(c.browseBack())
+    }
+
+    @Test
+    fun jumpCrumbTruncatesStack() {
+        val c = controller()
+        c.selectSource(CabinetFixtures.localSourceId())
+        c.enterEntry(c.entries.first { it.name == "毕设资料" })
+        c.enterEntry(c.entries.first { it.name == "数据" })
+        c.jumpCrumb(0)
+        assertEquals("", c.currentPath)
+        assertEquals(1, c.crumbs.size)
+    }
+
+    @Test
+    fun createFolderValidatesAndRefreshes() {
+        val c = controller()
+        c.selectSource(CabinetFixtures.localSourceId())
+        c.requestCreateFolder()
+        assertTrue(c.dialog is CabinetDialog.CreateFolder)
+        val invalid = c.submitCreateFolder("", "a/b")
+        assertTrue(invalid is FileNameValidation.IllegalChars)
+        // 校验失败不关对话框。
+        assertNotNull(c.dialog)
+        val valid = c.submitCreateFolder("", "测试新文件夹")
+        assertEquals(FileNameValidation.Valid, valid)
+        assertNull(c.dialog)
+        assertTrue(c.entries.any { it.name == "测试新文件夹" && it.isDirectory })
+    }
+
+    @Test
+    fun renameUpdatesEntryAndRejectsIllegalName() {
+        val c = controller()
+        c.selectSource(CabinetFixtures.localSourceId())
+        val note = c.entries.first { it.name == "会议纪要-1204.txt" }
+        c.requestRename(note)
+        val blank = c.submitRename(note, "   ")
+        assertTrue(blank is FileNameValidation.Blank)
+        val ok = c.submitRename(note, "会议纪要-1205.txt")
+        assertEquals(FileNameValidation.Valid, ok)
+        assertTrue(c.entries.any { it.name == "会议纪要-1205.txt" })
+        assertFalse(c.entries.any { it.name == "会议纪要-1204.txt" })
+    }
+
+    @Test
+    fun deleteRemovesEntryAfterConfirm() {
+        val c = controller()
+        c.selectSource(CabinetFixtures.localSourceId())
+        val target = c.entries.first { it.name == "README.md" }
+        c.requestDeleteConfirm(target)
+        assertTrue(c.dialog is CabinetDialog.DeleteConfirm)
+        c.confirmDelete(target)
+        assertNull(c.dialog)
+        assertFalse(c.entries.any { it.id == target.id })
+        assertEquals("已永久删除", c.toast)
+    }
+
+    @Test
+    fun backNavigationPriorityDialogMenuPreviewRouteThenRoot() {
+        val c = controller()
+        c.selectSource(CabinetFixtures.localSourceId())
+        val pdf = c.entries.first { it.name == "空间文件柜-功能清单.pdf" }
+
+        // 对话框优先。
+        c.requestDeleteConfirm(pdf)
+        assertTrue(c.handleSpatialBack())
+        assertNull(c.dialog)
+
+        // 上下文菜单次之。
+        c.showContextMenu(pdf)
+        assertTrue(c.handleSpatialBack())
+        assertNull(c.contextMenuEntry)
+
+        // W2 打开时 Back 先关 W2（经注册的 closer）。
+        c.openPreview(pdf)
+        assertTrue(c.previewWindowOpen)
+        var closed = false
+        c.previewWindowCloser = { closed = true; c.closePreview() }
+        assertTrue(c.handleSpatialBack())
+        assertTrue(closed)
+        assertNull(c.preview)
+        assertFalse(c.previewWindowOpen)
+        c.previewWindowCloser = null
+
+        // W1 子路由回退。
+        c.openRoute(CabinetRoute.SMB_FORM)
+        assertEquals(CabinetRoute.SMB_FORM, c.route)
+        assertTrue(c.handleSpatialBack())
+        assertEquals(CabinetRoute.BROWSE, c.route)
+
+        // 根页（源根目录、路由根）返回 false，由 Activity finish。
+        assertFalse(c.handleSpatialBack())
+    }
+
+    @Test
+    fun smbFullWidthPeriodIsDetectedAndReplaced() {
+        val c = controller()
+        c.openSmbFormForAdd()
+        c.updateSmbForm { SmbForm(host = "nas。demo", portText = "445", share = "公共") }
+        c.showSmbValidation()
+        assertTrue(c.smbIssues.any { it.code == SmbIssueCode.HOST_FULL_WIDTH_PERIOD })
+        c.replaceFullWidthPeriod()
+        assertEquals("nas.demo", c.smbForm.host)
+        assertTrue(c.smbIssues.none { it.code == SmbIssueCode.HOST_FULL_WIDTH_PERIOD })
+    }
+
+    @Test
+    fun smbOutcomeClassifierMapsDemoKeywordsToAdviceCategories() {
+        val c = controller()
+        fun outcome(host: String = "", user: String = "", share: String = "", password: String = "") =
+            c.simulateSmbOutcome(SmbForm(host = host, username = user, share = share, password = password))
+        assertEquals(SmbConnectError.NETWORK_UNAVAILABLE, outcome(host = "no-net.local"))
+        assertEquals(SmbConnectError.TCP_UNREACHABLE_OR_TIMEOUT, outcome(host = "nas-off.local"))
+        assertEquals(SmbConnectError.TCP_UNREACHABLE_OR_TIMEOUT, outcome(host = "timeout.demo"))
+        assertEquals(SmbConnectError.NEGOTIATION_FAILED, outcome(host = "smb1.nas"))
+        assertEquals(SmbConnectError.AUTH_FAILED, outcome(host = "nas.demo", user = "wrong"))
+        assertEquals(SmbConnectError.AUTH_FAILED, outcome(host = "nas.demo", password = "wrong"))
+        assertEquals(SmbConnectError.SHARE_NOT_FOUND, outcome(host = "nas.demo", share = "missing-share"))
+        assertNull(outcome(host = "nas.demo", share = "公共", user = "demo"))
+    }
+
+    @Test
+    fun smbSaveAddsServerAndSourceAndReturnsToBrowse() {
+        val c = controller()
+        c.openSmbFormForAdd()
+        c.updateSmbForm {
+            it.copy(host = "new-nas.demo", share = "share", username = "alice", remark = "测试 NAS")
+        }
+        val saved = c.saveSmbServer()
+        assertNotNull(saved)
+        assertEquals("测试 NAS", saved!!.remark)
+        assertTrue(c.smbSavedServers.any { it.id == saved.id })
+        assertTrue(c.sources.any { it.config.id == "smb:${saved.id}" })
+        assertEquals(CabinetRoute.BROWSE, c.route)
+        assertEquals("smb:${saved.id}", c.activeSourceId)
+    }
+
+    @Test
+    fun transfersSeedCancelRetryAndDemoProgress() {
+        val c = controller()
+        c.seedTransfers()
+        assertEquals(5, c.transfers.size)
+        val queued = c.transfers.first { it.id == "tr-dl-mp4" }
+        assertEquals(io.github.boulea7.spatialfiles.core.model.TransferState.QUEUED, queued.state)
+        c.cancelTransfer("tr-dl-mp4")
+        assertEquals(
+            io.github.boulea7.spatialfiles.core.model.TransferState.CANCELLED,
+            c.transfers.first { it.id == "tr-dl-mp4" }.state,
+        )
+        val failed = c.transfers.first { it.id == "tr-copy-pdf" }
+        assertEquals(io.github.boulea7.spatialfiles.core.model.TransferState.FAILED, failed.state)
+        c.retryTransfer("tr-copy-pdf")
+        val retried = c.transfers.first { it.id == "tr-copy-pdf" }
+        assertEquals(io.github.boulea7.spatialfiles.core.model.TransferState.QUEUED, retried.state)
+        assertEquals(0L, retried.bytesDone)
+
+        // 演示节拍推进 RUNNING 任务直至完成。
+        var now = CabinetFixtures.FIXED_NOW_MS
+        repeat(8) {
+            now += 900
+            c.advanceDemoTransfers(now)
+        }
+        val pdfDownload = c.transfers.first { it.id == "tr-dl-pdf" }
+        assertEquals(io.github.boulea7.spatialfiles.core.model.TransferState.COMPLETED, pdfDownload.state)
+        assertEquals(pdfDownload.bytesTotal, pdfDownload.bytesDone)
+    }
+
+    @Test
+    fun copyMoveConfirmEnqueuesCopyTransferAndClosesDialog() {
+        val c = controller()
+        c.selectSource(CabinetFixtures.localSourceId())
+        val entry = c.entries.first { it.name == "README.md" }
+        c.requestCopyMove(entry, move = false)
+        assertTrue(c.dialog is CabinetDialog.CopyMove)
+        val task = c.confirmCopyMove(
+            entry = entry,
+            move = false,
+            targetSourceId = CabinetFixtures.gazedropSourceId(),
+            targetPath = "",
+            policy = FileCabinetController.NamePolicy.RENAME,
+        )
+        assertEquals(io.github.boulea7.spatialfiles.core.model.TransferDirection.COPY, task.direction)
+        assertTrue(task.targetRef.startsWith(CabinetFixtures.gazedropSourceId()))
+        assertNull(c.dialog)
+        assertTrue(c.transfers.any { it.id == task.id })
+    }
+
+    @Test
+    fun previewRoutingAndImageZoomBounds() {
+        val c = controller()
+        c.selectSource(CabinetFixtures.localSourceId())
+        val image = c.entries.first { it.name == "海报初稿.png" }
+        c.openPreview(image)
+        assertEquals(io.github.boulea7.spatialfiles.core.preview.PreviewKind.IMAGE, c.preview!!.kind)
+        c.zoomImageBy(10f)
+        assertEquals(4f, c.imageZoom, 0.001f)
+        c.zoomImageBy(0.01f)
+        assertEquals(0.5f, c.imageZoom, 0.001f)
+        c.resetImageView()
+        assertEquals(1f, c.imageZoom, 0.001f)
+        c.rotateImage()
+        assertEquals(90, c.imageRotationDegrees)
+        c.closePreview()
+        assertNull(c.preview)
+    }
+}

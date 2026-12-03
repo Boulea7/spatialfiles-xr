@@ -1,0 +1,718 @@
+package io.github.boulea7.spatialfiles.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.pico.spatial.ui.design.Icon
+import com.pico.spatial.ui.design.Text
+import com.pico.spatial.ui.design.icons.PicoIcons
+import com.pico.spatial.ui.design.icons.outlined.*
+import com.pico.spatial.ui.design.icons.filled.*
+import io.github.boulea7.spatialfiles.core.i18n.CoreCopy
+import io.github.boulea7.spatialfiles.core.i18n.CoreI18n
+import io.github.boulea7.spatialfiles.core.model.FileEntry
+import io.github.boulea7.spatialfiles.core.model.TransferDirection
+import io.github.boulea7.spatialfiles.core.model.TransferState
+import io.github.boulea7.spatialfiles.core.model.TransferTask
+import io.github.boulea7.spatialfiles.core.preview.PreviewKind
+import io.github.boulea7.spatialfiles.core.stats.ByteFormat
+import io.github.boulea7.spatialfiles.core.zip.ZipTreeNode
+import io.github.boulea7.spatialfiles.icons.FilesIcons
+import io.github.boulea7.spatialfiles.state.FileCabinetController
+import io.github.boulea7.spatialfiles.state.FilesActions
+import io.github.boulea7.spatialfiles.tokens.SpatialTokens
+import io.github.boulea7.spatialfiles.tokens.spatialGlassSurface
+
+/**
+ * W2 独立第二窗口（固定 id `spatialfiles_preview`）的完整内容树：
+ * 上半图片 / PDF / ZIP / 文本 / 外部类型预览（F4），下半传输任务列表（F7）。
+ * 与 W1 共享同一个 [FileCabinetController]，W1 选文件 / 建任务后本窗即时同步。
+ * Spatial 窗口宿主与导航 CompositionLocal 不进 JVM 截图树。
+ */
+@Composable
+internal fun PreviewWindowContent(
+    controller: FileCabinetController,
+    actions: FilesActions,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    DisposableEffect(Unit) {
+        onDispose { controller.markPreviewWindowClosed() }
+    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(SpatialTokens.WindowPadding)
+            .spatialGlassSurface(
+                shape = RoundedCornerShape(SpatialTokens.RadiusWindow),
+                fill = SpatialTokens.GlassWindow,
+                opaque = controller.opaqueSurfaces,
+            )
+            .padding(SpatialTokens.WindowPadding),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
+        ) {
+            PreviewHeader(controller, onClose)
+            val session = controller.preview
+            if (session == null) {
+                PreviewEmpty(controller, Modifier.weight(1f).fillMaxWidth())
+            } else {
+                // ZIP 树需要更多纵向空间展示层级；其余舞台保持 1.15:1 与传输卡分配。
+                val stageWeight = if (session.kind == PreviewKind.ZIP) 1.7f else 1.15f
+                PreviewStage(controller, actions, session, Modifier.weight(stageWeight).fillMaxWidth())
+                PreviewToolbar(controller, actions, session.kind)
+            }
+            TransferCard(controller, actions, Modifier.weight(1f).fillMaxWidth())
+        }
+        if (controller.previewInfoOpen && controller.preview != null) {
+            PreviewInfoCard(controller, controller.preview!!)
+        }
+    }
+}
+
+@Composable
+private fun PreviewHeader(controller: FileCabinetController, onClose: () -> Unit) {
+    val copy = controller.copy
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space3)) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(SpatialTokens.RadiusTile))
+                .background(SpatialTokens.TileBlueBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(FilesIcons.Server, contentDescription = null, tint = SpatialTokens.TileBlueInk, modifier = Modifier.size(26.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(copy.w2Title, fontSize = SpatialTokens.TitleSize, fontWeight = SpatialTokens.StrongWeight, color = SpatialTokens.TextPrimary)
+            controller.preview?.let {
+                Text(it.entry.name, fontSize = SpatialTokens.MetaSize, fontWeight = SpatialTokens.RegularWeight, color = SpatialTokens.TextMuted, maxLines = 1)
+            }
+        }
+        FilesIconButton(
+            icon = FilesIcons.Close,
+            contentDescription = copy.w2Close,
+            onClick = onClose,
+            tone = FilesTone.SECONDARY,
+        )
+    }
+}
+
+@Composable
+private fun PreviewEmpty(controller: FileCabinetController, modifier: Modifier = Modifier) {
+    val copy = controller.copy
+    FilesStateView(
+        icon = PicoIcons.Outlined.Picture,
+        title = copy.previewEmptyTitle,
+        body = copy.previewEmptyBody + "\n" + copy.w2DropHint,
+        modifier = modifier,
+    )
+}
+
+// ----------------------------------------------------------------------
+// 预览舞台（按类型）
+// ----------------------------------------------------------------------
+
+@Composable
+private fun PreviewStage(
+    controller: FileCabinetController,
+    actions: FilesActions,
+    session: io.github.boulea7.spatialfiles.state.PreviewSession,
+    modifier: Modifier = Modifier,
+) {
+    when (session.kind) {
+        PreviewKind.IMAGE -> ImageStage(controller, session, modifier)
+        PreviewKind.PDF -> PdfStage(controller, modifier)
+        PreviewKind.ZIP -> ZipStage(controller, actions, modifier)
+        PreviewKind.TEXT -> TextStage(session.entry, modifier)
+        PreviewKind.VIDEO, PreviewKind.AUDIO, PreviewKind.EXTERNAL -> ExternalStage(controller, session.entry, actions, modifier)
+    }
+}
+
+@Composable
+private fun ImageStage(
+    controller: FileCabinetController,
+    session: io.github.boulea7.spatialfiles.state.PreviewSession,
+    modifier: Modifier = Modifier,
+) {
+    val focusRequester = remember { FocusRequester() }
+    var pan by remember(session.entry.id) { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(SpatialTokens.RadiusPanel))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(SpatialTokens.TileVioletBg, SpatialTokens.TileBlueBg, SpatialTokens.TileSlateBg),
+                ),
+            )
+            .focusRequester(focusRequester)
+            .focusTarget()
+            .onKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                when (event.key) {
+                    Key.Plus, Key.Equals -> { controller.zoomImageBy(1.15f); true }
+                    Key.Minus -> { controller.zoomImageBy(1f / 1.15f); true }
+                    Key.Zero -> { controller.resetImageView(); pan = Offset.Zero; true }
+                    Key.DirectionLeft -> { controller.previewStep(-1); true }
+                    Key.DirectionRight -> { controller.previewStep(1); true }
+                    else -> false
+                }
+            }
+            .pointerInput(session.entry.id) {
+                detectTransformGestures { _, panChange, zoomChange, _ ->
+                    controller.zoomImageBy(zoomChange)
+                    pan += panChange
+                }
+            }
+            .pointerInput(session.entry.id) {
+                detectTapGestures(onDoubleTap = {
+                    controller.resetImageView()
+                    pan = Offset.Zero
+                })
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
+            modifier = Modifier.graphicsLayer(
+                scaleX = controller.imageZoom,
+                scaleY = controller.imageZoom,
+                rotationZ = controller.imageRotationDegrees.toFloat(),
+                translationX = pan.x,
+                translationY = pan.y,
+            ),
+        ) {
+            Icon(
+                PicoIcons.Outlined.Picture,
+                contentDescription = null,
+                tint = SpatialTokens.TileVioletInk,
+                modifier = Modifier.size(120.dp),
+            )
+            Text(
+                session.entry.name,
+                fontSize = SpatialTokens.TitleSmSize,
+                fontWeight = SpatialTokens.StrongWeight,
+                color = SpatialTokens.TextPrimary,
+            )
+            Text(
+                "${ByteFormat.humanize(session.entry.sizeBytes)} · ${controller.copy.previewImageHint}",
+                fontSize = SpatialTokens.MetaSize,
+                fontWeight = SpatialTokens.RegularWeight,
+                color = SpatialTokens.TextSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PdfStage(controller: FileCabinetController, modifier: Modifier = Modifier) {
+    // 页码 / 翻页 / 缩放统一由 PreviewToolbar 提供（避免舞台内与工具栏重复控件）。
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .graphicsLayer(scaleX = controller.pdfZoom, scaleY = controller.pdfZoom)
+                .clip(RoundedCornerShape(SpatialTokens.RadiusPanel))
+                .background(SpatialTokens.GlassWindowStrong)
+                .border(
+                    width = SpatialTokens.RimWidth,
+                    brush = SpatialTokens.EdgeLight,
+                    shape = RoundedCornerShape(SpatialTokens.RadiusPanel),
+                )
+                .padding(SpatialTokens.SectionGap),
+            verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space3),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.55f)
+                    .height(18.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(SpatialTokens.TextPrimary.copy(alpha = 0.78f)),
+            )
+            repeat(9) { index ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(if (index % 4 == 3) 0.62f else 1f)
+                        .height(12.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(SpatialTokens.HairlineStrong),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZipStage(controller: FileCabinetController, actions: FilesActions, modifier: Modifier = Modifier) {
+    val copy = controller.copy
+    val result = controller.zipResult
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(SpatialTokens.RadiusPanel))
+            .spatialGlassSurface(shape = RoundedCornerShape(SpatialTokens.RadiusPanel), fill = SpatialTokens.GlassCard)
+            .padding(SpatialTokens.CardPadding),
+        verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space3),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space3)) {
+            Icon(FilesIcons.Copy, contentDescription = null, tint = SpatialTokens.TileAmberInk, modifier = Modifier.size(24.dp))
+            Text(
+                if (result != null) "${copy.previewZipTitle} · ${FilesI18nFormat(copy.previewZipEntriesPattern, result.acceptedEntries)}"
+                else copy.previewZipTitle,
+                modifier = Modifier.weight(1f),
+                fontSize = SpatialTokens.BodySize,
+                fontWeight = SpatialTokens.StrongWeight,
+                color = SpatialTokens.TextPrimary,
+            )
+            FilesButton(
+                text = copy.previewZipExtractAll,
+                onClick = {
+                    actions.commit()
+                    val activity = context.findLaunchActivity()
+                    if (activity != null) {
+                        activity.launchOpenDocumentTree { uri -> controller.onZipTargetPicked(uri?.toString()) }
+                    } else {
+                        controller.onZipTargetPicked(null)
+                    }
+                },
+                tone = FilesTone.PRIMARY,
+                leadingIcon = PicoIcons.Outlined.Download,
+            )
+        }
+        if (result == null) {
+            Text(zipFallbackText(controller), fontSize = SpatialTokens.BodySmSize, color = SpatialTokens.TextMuted)
+        } else {
+            Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                ZipNodeRow(result.root, depth = 0, controller = controller)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZipNodeRow(node: ZipTreeNode, depth: Int, controller: FileCabinetController) {
+    if (node.name.isEmpty()) {
+        node.children.forEach { child -> ZipNodeRow(child, depth, controller) }
+        return
+    }
+    val expanded = node.path in controller.zipExpanded
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(start = (depth * 18).dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
+    ) {
+        if (node.isDirectory) {
+            FilesIconButton(
+                icon = if (expanded) FilesIcons.ChevronDown else FilesIcons.ChevronRight,
+                contentDescription = node.name,
+                onClick = { controller.toggleZipNode(node.path) },
+                iconSize = 20,
+            )
+            Icon(PicoIcons.Outlined.Folder, contentDescription = null, tint = SpatialTokens.TileBlueInk, modifier = Modifier.size(22.dp))
+        } else {
+            Spacer(Modifier.size(44.dp))
+            Icon(PicoIcons.Outlined.Article, contentDescription = null, tint = SpatialTokens.TextMuted, modifier = Modifier.size(22.dp))
+        }
+        Text(
+            node.name,
+            modifier = Modifier.weight(1f),
+            fontSize = SpatialTokens.BodySmSize,
+            fontWeight = SpatialTokens.BodyWeight,
+            color = SpatialTokens.TextPrimary,
+            maxLines = 1,
+        )
+        if (!node.isDirectory && node.entry != null) {
+            Text(ByteFormat.humanize(node.entry.sizeBytes), fontSize = SpatialTokens.CaptionSize, color = SpatialTokens.TextMuted)
+        }
+    }
+    if (node.isDirectory && expanded) {
+        node.children.forEach { child -> ZipNodeRow(child, depth + 1, controller) }
+    }
+}
+
+@Composable
+private fun TextStage(entry: FileEntry, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(SpatialTokens.RadiusPanel))
+            .spatialGlassSurface(shape = RoundedCornerShape(SpatialTokens.RadiusPanel), fill = SpatialTokens.GlassWindowStrong)
+            .padding(SpatialTokens.SectionGap)
+            .verticalScroll(rememberScrollState()),
+    ) {
+        Text(
+            io.github.boulea7.spatialfiles.state.CabinetFixtures.sampleText(entry),
+            fontSize = SpatialTokens.BodySize,
+            fontWeight = SpatialTokens.RegularWeight,
+            color = SpatialTokens.TextPrimary,
+        )
+    }
+}
+
+@Composable
+private fun ExternalStage(
+    controller: FileCabinetController,
+    entry: FileEntry,
+    actions: FilesActions,
+    modifier: Modifier = Modifier,
+) {
+    val copy = controller.copy
+    val kind = io.github.boulea7.spatialfiles.core.preview.TypeRouter.route(entry.name, entry.mimeHint)
+    val icon = when (kind) {
+        PreviewKind.VIDEO -> PicoIcons.Outlined.PlayerPlay
+        PreviewKind.AUDIO -> FilesIcons.MusicNote
+        else -> PicoIcons.Outlined.Article
+    }
+    FilesStateView(
+        icon = icon,
+        title = copy.previewExternalTitle,
+        body = FilesI18nFormat(copy.previewExternalBodyPattern, entry.name),
+        modifier = modifier,
+        primaryLabel = copy.previewOpenExternal,
+        onPrimary = {
+            actions.commit()
+            controller.showToast(FilesI18nFormat(copy.statusExternalRequestedPattern, entry.name))
+            actions.openExternal(entry)
+        },
+    )
+}
+
+@Composable
+private fun PreviewToolbar(controller: FileCabinetController, actions: FilesActions, kind: PreviewKind) {
+    val copy = controller.copy
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when (kind) {
+            PreviewKind.IMAGE -> {
+                FilesIconButton(
+                    icon = PicoIcons.Outlined.ArrowLeft,
+                    contentDescription = copy.previewPrev,
+                    onClick = { actions.select(); controller.previewStep(-1) },
+                )
+                FilesIconButton(
+                    icon = PicoIcons.Outlined.ZoomOut,
+                    contentDescription = copy.previewZoomOut,
+                    onClick = { actions.select(); controller.zoomImageBy(1f / 1.2f) },
+                )
+                FilesIconButton(
+                    icon = FilesIcons.CircularArrow,
+                    contentDescription = copy.previewReset,
+                    onClick = { actions.select(); controller.resetImageView() },
+                )
+                FilesIconButton(
+                    icon = PicoIcons.Outlined.ZoomIn,
+                    contentDescription = copy.previewZoomIn,
+                    onClick = { actions.select(); controller.zoomImageBy(1.2f) },
+                )
+                FilesIconButton(
+                    icon = FilesIcons.Rotate,
+                    contentDescription = copy.previewRotate,
+                    onClick = { actions.select(); controller.rotateImage() },
+                )
+                FilesIconButton(
+                    icon = PicoIcons.Outlined.ArrowRight,
+                    contentDescription = copy.previewNext,
+                    onClick = { actions.select(); controller.previewStep(1) },
+                )
+            }
+            PreviewKind.PDF -> {
+                FilesIconButton(
+                    icon = PicoIcons.Outlined.ArrowLeft,
+                    contentDescription = copy.previewPrev,
+                    onClick = { actions.select(); controller.pdfPrevPage() },
+                    enabled = controller.pdfPage > 1,
+                )
+                Text(
+                    FilesI18nFormat(copy.previewPagePattern, controller.pdfPage, controller.pdfPageCount),
+                    modifier = Modifier.padding(horizontal = SpatialTokens.GapMin),
+                    fontSize = SpatialTokens.BodySize,
+                    fontWeight = SpatialTokens.StrongWeight,
+                    color = SpatialTokens.TextPrimary,
+                )
+                FilesIconButton(
+                    icon = PicoIcons.Outlined.ArrowRight,
+                    contentDescription = copy.previewNext,
+                    onClick = { actions.select(); controller.pdfNextPage() },
+                    enabled = controller.pdfPage < controller.pdfPageCount,
+                )
+                Spacer(Modifier.width(SpatialTokens.GapMin))
+                FilesIconButton(
+                    icon = PicoIcons.Outlined.ZoomOut,
+                    contentDescription = copy.previewZoomOut,
+                    onClick = { actions.select(); controller.zoomPdfBy(1f / 1.2f) },
+                )
+                FilesIconButton(
+                    icon = FilesIcons.CircularArrow,
+                    contentDescription = copy.previewReset,
+                    onClick = { actions.select(); controller.resetPdfZoom() },
+                )
+                FilesIconButton(
+                    icon = PicoIcons.Outlined.ZoomIn,
+                    contentDescription = copy.previewZoomIn,
+                    onClick = { actions.select(); controller.zoomPdfBy(1.2f) },
+                )
+            }
+            // TEXT / ZIP 自带滚动与解压动作；VIDEO/AUDIO/EXTERNAL 的外部打开在舞台态内，
+            // 工具栏只保留信息入口，避免出现对当前类型无效的缩放按钮。
+            else -> Unit
+        }
+        FilesIconButton(
+            icon = PicoIcons.Outlined.Info,
+            contentDescription = copy.previewInfo,
+            onClick = { actions.select(); controller.previewInfoOpen = true },
+        )
+    }
+}
+
+@Composable
+private fun PreviewInfoCard(controller: FileCabinetController, session: io.github.boulea7.spatialfiles.state.PreviewSession) {
+    val copy = controller.copy
+    ModalGlassDialog(
+        title = copy.infoTitle,
+        onDismiss = { controller.previewInfoOpen = false },
+        content = {
+            InfoLine(copy.infoName, session.entry.name)
+            InfoLine(copy.infoType, session.kind.name)
+            if (session.entry.sizeBytes > 0) InfoLine(copy.infoSize, ByteFormat.humanize(session.entry.sizeBytes))
+            if (session.entry.modifiedEpochMs > 0) InfoLine(copy.infoModified, formatEpoch(session.entry.modifiedEpochMs, controller.locale))
+        },
+        actions = {
+            FilesButton(copy.done, { controller.previewInfoOpen = false }, tone = FilesTone.PRIMARY)
+        },
+    )
+}
+
+@Composable
+private fun InfoLine(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin)) {
+        Text(label, modifier = Modifier.width(96.dp), fontSize = SpatialTokens.BodySmSize, fontWeight = FontWeight.SemiBold, color = SpatialTokens.TextMuted)
+        Text(value, modifier = Modifier.weight(1f), fontSize = SpatialTokens.BodySmSize, color = SpatialTokens.TextPrimary)
+    }
+}
+
+// ----------------------------------------------------------------------
+// 传输列表（W2 下半部，F7）
+// ----------------------------------------------------------------------
+
+@Composable
+internal fun TransferCard(controller: FileCabinetController, actions: FilesActions, modifier: Modifier = Modifier) {
+    val copy = controller.copy
+    val core = CoreI18n.forLocale(controller.locale)
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(SpatialTokens.RadiusWindow))
+            .spatialGlassSurface(shape = RoundedCornerShape(SpatialTokens.RadiusWindow), fill = SpatialTokens.GlassWindow)
+            .padding(SpatialTokens.CardPadding),
+        verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space3)) {
+            Text(
+                copy.w2TransfersSection,
+                modifier = Modifier.weight(1f),
+                fontSize = SpatialTokens.TitleSmSize,
+                fontWeight = SpatialTokens.StrongWeight,
+                color = SpatialTokens.TextPrimary,
+            )
+            Text(
+                "${controller.transfers.count { !it.isTerminal }} / ${controller.transfers.size}",
+                fontSize = SpatialTokens.MetaSize,
+                fontWeight = SpatialTokens.BodyWeight,
+                color = SpatialTokens.TextMuted,
+            )
+        }
+        if (controller.transfers.isEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(SpatialTokens.Space4),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
+            ) {
+                Icon(PicoIcons.Outlined.Download, contentDescription = null, tint = SpatialTokens.TextMuted, modifier = Modifier.size(36.dp))
+                Text(copy.w2TransferEmpty, fontSize = SpatialTokens.BodySize, fontWeight = SpatialTokens.StrongWeight, color = SpatialTokens.TextSecondary)
+                Text(copy.w2TransferEmptyHint, fontSize = SpatialTokens.BodySmSize, color = SpatialTokens.TextMuted)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
+            ) {
+                items(controller.transfers, key = { it.id }) { task ->
+                    TransferRow(task, controller, actions, core)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransferRow(task: TransferTask, controller: FileCabinetController, actions: FilesActions, core: CoreCopy) {
+    val copy = controller.copy
+    val directionLabel = when (task.direction) {
+        TransferDirection.DOWNLOAD -> core.transferDirectionDownload
+        TransferDirection.UPLOAD -> core.transferDirectionUpload
+        TransferDirection.COPY -> core.transferDirectionCopy
+    }
+    val stateLabel = when (task.state) {
+        TransferState.QUEUED -> core.transferStateQueued
+        TransferState.RUNNING -> core.transferStateRunning
+        TransferState.COMPLETED -> core.transferStateCompleted
+        TransferState.FAILED -> core.transferStateFailed
+        TransferState.CANCELLED -> core.transferStateCancelled
+    }
+    val (tileBg, tileInk, directionIcon) = when (task.direction) {
+        TransferDirection.DOWNLOAD -> Triple(SpatialTokens.TileBlueBg, SpatialTokens.TileBlueInk, PicoIcons.Outlined.Download)
+        TransferDirection.UPLOAD -> Triple(SpatialTokens.TileGreenBg, SpatialTokens.TileGreenInk, FilesIcons.Upload)
+        TransferDirection.COPY -> Triple(SpatialTokens.TileVioletBg, SpatialTokens.TileVioletInk, FilesIcons.Copy)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .spatialGlassSurface(shape = RoundedCornerShape(SpatialTokens.RadiusRow), fill = SpatialTokens.GlassCard)
+            .padding(horizontal = SpatialTokens.Space4, vertical = SpatialTokens.Space2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space3),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(SpatialTokens.RadiusIcon))
+                .background(tileBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(directionIcon, contentDescription = null, tint = tileInk, modifier = Modifier.size(24.dp))
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space2)) {
+                Text(
+                    task.sourceName ?: task.sourceRef,
+                    modifier = Modifier.weight(1f),
+                    fontSize = SpatialTokens.BodySmSize,
+                    fontWeight = SpatialTokens.StrongWeight,
+                    color = SpatialTokens.TextPrimary,
+                    maxLines = 1,
+                )
+                Text(
+                    directionLabel + " · " + stateLabel,
+                    fontSize = SpatialTokens.CaptionSize,
+                    fontWeight = SpatialTokens.BodyWeight,
+                    color = when (task.state) {
+                        TransferState.COMPLETED -> SpatialTokens.OkInk
+                        TransferState.FAILED, TransferState.CANCELLED -> SpatialTokens.DangerInk
+                        TransferState.RUNNING -> SpatialTokens.AccentSurface
+                        TransferState.QUEUED -> SpatialTokens.TextMuted
+                    },
+                    maxLines = 1,
+                )
+            }
+            FilesProgressBar(
+                fraction = task.progressFraction,
+                color = when (task.state) {
+                    TransferState.COMPLETED -> SpatialTokens.ProgressFillOk
+                    TransferState.FAILED, TransferState.CANCELLED -> SpatialTokens.ProgressFillError
+                    else -> SpatialTokens.ProgressFill
+                },
+                height = 8.dp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space3)) {
+                Text(
+                    FilesI18nFormat(copy.transferPercentPattern, (task.progressFraction * 100).toInt()),
+                    fontSize = SpatialTokens.CaptionSize,
+                    color = SpatialTokens.TextMuted,
+                )
+                if (task.state == TransferState.RUNNING && task.speedBps > 0) {
+                    Text(
+                        FilesI18nFormat(copy.transferSpeedPattern, ByteFormat.humanize(task.speedBps)),
+                        fontSize = SpatialTokens.CaptionSize,
+                        color = SpatialTokens.TextMuted,
+                    )
+                }
+                if (task.state == TransferState.COMPLETED) {
+                    Text(copy.transferCompletedLine, fontSize = SpatialTokens.CaptionSize, color = SpatialTokens.OkInk)
+                }
+            }
+        }
+        when (task.state) {
+            TransferState.QUEUED, TransferState.RUNNING -> FilesIconButton(
+                icon = FilesIcons.Close,
+                contentDescription = copy.transferCancel,
+                onClick = { actions.destructive(); controller.cancelTransfer(task.id) },
+                tone = FilesTone.SECONDARY,
+                iconSize = 20,
+            )
+            TransferState.FAILED, TransferState.CANCELLED -> FilesIconButton(
+                icon = FilesIcons.CircularArrow,
+                contentDescription = copy.transferRetry,
+                onClick = { actions.commit(); controller.retryTransfer(task.id) },
+                tone = FilesTone.PRIMARY,
+                iconSize = 22,
+            )
+            TransferState.COMPLETED -> Icon(
+                PicoIcons.Outlined.Check,
+                contentDescription = copy.transferCompletedLine,
+                tint = SpatialTokens.OkInk,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+    }
+}
+
+/** ZIP 面板无树结果时的兜底文案（核心双语文案）。 */
+@Composable
+private fun zipFallbackText(controller: FileCabinetController): String =
+    CoreI18n.forLocale(controller.locale).zipEncryptedUnsupported

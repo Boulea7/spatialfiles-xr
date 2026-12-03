@@ -1,61 +1,108 @@
 package io.github.boulea7.spatialfiles.screenshot
 
-import io.github.boulea7.spatialfiles.state.HelloRoute
-import io.github.boulea7.spatialfiles.state.HelloStarterController
+import io.github.boulea7.spatialfiles.core.model.AppLocale
+import io.github.boulea7.spatialfiles.core.model.FontScale
+import io.github.boulea7.spatialfiles.core.smb.SmbConnectError
+import io.github.boulea7.spatialfiles.state.CabinetFixtures
+import io.github.boulea7.spatialfiles.state.FileCabinetController
+import io.github.boulea7.spatialfiles.state.ViewMode
 
 /**
- * Sample-state builders for the JVM store screenshots of the Hello Space
- * template.
- *
- * Every screen is driven through the template's own [HelloStarterController]
- * public API — the same singleton the production main window, second window and
- * inspector share. The controller is never bootstrapped with an Android
- * Context / SharedPreferences, so appearance persistence is a safe no-op while
- * the in-memory locale, route, counters and surface state are the real ones.
- * UI action callbacks in the test hosts are empty lambdas; the fixtures only
- * arrange the state the store frames need to show.
+ * JVM 商店截图的样例状态构建器（沿用模板管线约定）：每个画面都通过
+ * [FileCabinetController] 的公开 API / 预览 seam 排列真实状态，控制器不依赖
+ * Android Context 或 SharedPreferences；UI 动作回调在测试宿主中传空 / Noop。
  */
 object StoreScreenFixtures {
 
-    enum class Locale { ZH_CN, EN_US }
+    enum class Locale { ZH_CN, EN }
 
-    /**
-     * Main-window controller with a lively sample session: default Simplified
-     * Chinese (or the live English toggle), the requested route, a few greeting
-     * and sound counts so the big counter and the status pill show real state.
-     */
-    fun mainController(
+    const val MAIN_QUALIFIERS: String = "w1120dp-h680dp-xhdpi"
+    const val W2_QUALIFIERS: String = "w920dp-h780dp-xhdpi"
+
+    const val MAIN_WIDTH_PX: Int = 1120 * 2
+    const val MAIN_HEIGHT_PX: Int = 680 * 2
+    const val W2_WIDTH_PX: Int = 920 * 2
+    const val W2_HEIGHT_PX: Int = 780 * 2
+
+    fun cabinet(
         locale: Locale = Locale.ZH_CN,
-        route: HelloRoute = HelloRoute.HELLO,
-        greetings: Int = 3,
-        audioCues: Int = 1,
-        opaqueSurfaces: Boolean = false,
-        secondWindowOpened: Boolean = false,
-        inspectorOpen: Boolean = false,
-    ): HelloStarterController {
-        val controller = HelloStarterController()
-        if (locale == Locale.EN_US) controller.toggleLocale()
-        controller.selectRoute(route)
-        // Sound counts first so the status line left by the greeting taps matches
-        // the big counter shown on the HELLO hero frame ("已打招呼 N 次").
-        repeat(audioCues) { controller.recordAudioCue() }
-        repeat(greetings) { controller.recordGreeting() }
-        // chooseOpaqueSurfaces only persists when restoreAppearance() attached
-        // SharedPreferences; on the bare JVM controller the preference write is
-        // a no-op and the in-memory switch state is still applied.
-        if (opaqueSurfaces) controller.chooseOpaqueSurfaces(true)
-        if (secondWindowOpened) controller.markSecondWindowOpened()
-        if (inspectorOpen) controller.openInspector()
+        opaque: Boolean = false,
+        fontScale: FontScale = FontScale.STANDARD,
+        view: ViewMode = ViewMode.GRID,
+    ): FileCabinetController {
+        val controller = FileCabinetController()
+        if (locale == Locale.EN) controller.setLocale(AppLocale.EN)
+        if (opaque) controller.setReduceTransparency(true)
+        if (fontScale != FontScale.STANDARD) controller.setFontScale(fontScale)
+        controller.viewMode = view
+        controller.selectSource(CabinetFixtures.localSourceId())
         return controller
     }
 
-    /** Second independent window: it renders the same synced greeting count. */
-    fun secondWindowController(greetings: Int = 3): HelloStarterController =
-        mainController(greetings = greetings)
+    fun emptyFolder(): FileCabinetController = cabinet().apply {
+        val empty = entries.first { it.name == "空文件夹" }
+        enterEntry(empty)
+    }
 
-    // Panel default sizes from AndroidManifest metadata / Main.kt window
-    // containers, at xhdpi (density 2.0 -> e.g. 1120x680dp renders 2240x1360 px).
-    const val MAIN_QUALIFIERS = "w1120dp-h680dp-xhdpi"
-    const val SECOND_WINDOW_QUALIFIERS = "w760dp-h560dp-xhdpi"
-    const val INSPECTOR_QUALIFIERS = "w440dp-h760dp-xhdpi"
+    fun browseError(): FileCabinetController = cabinet().apply {
+        showBrowseError()
+    }
+
+    /** 全新安装首启：未选择来源，W1 主区显示 SAF 授权引导（F1）。 */
+    fun firstRun(): FileCabinetController = FileCabinetController()
+
+    /** W2 传输卡焦点画面：五态任务全部入列。 */
+    fun transfers(): FileCabinetController = cabinet().apply {
+        seedTransfers()
+    }
+
+    fun smbFormFilled(locale: Locale = Locale.ZH_CN): FileCabinetController =
+        FileCabinetController().apply {
+            if (locale == Locale.EN) setLocale(AppLocale.EN)
+            openRoute(io.github.boulea7.spatialfiles.state.CabinetRoute.SMB_FORM)
+            updateSmbForm {
+                it.copy(
+                    host = "nas.demo",
+                    portText = "445",
+                    share = "公共",
+                    username = "demo",
+                    remark = "家里的 NAS",
+                )
+            }
+        }
+
+    fun smbFullWidth(): FileCabinetController = FileCabinetController().apply {
+        openRoute(io.github.boulea7.spatialfiles.state.CabinetRoute.SMB_FORM)
+        updateSmbForm { it.copy(host = "nas。demo", share = "公共") }
+        showSmbValidation()
+    }
+
+    fun smbAdvice(error: SmbConnectError = SmbConnectError.TCP_UNREACHABLE_OR_TIMEOUT): FileCabinetController =
+        FileCabinetController().apply {
+            updateSmbForm { it.copy(host = "nas-timeout.demo", share = "公共") }
+            showSmbAdvicePreview(error)
+        }
+
+    fun settings(locale: Locale = Locale.ZH_CN, opaque: Boolean = false): FileCabinetController =
+        FileCabinetController().apply {
+            if (locale == Locale.EN) setLocale(AppLocale.EN)
+            if (opaque) setReduceTransparency(true)
+            showSettings()
+        }
+
+    /** W2 预览窗：选定类型的代表文件 + 五态传输列表。 */
+    fun preview(kind: PreviewKindSample): FileCabinetController = cabinet().apply {
+        seedTransfers()
+        val targetName = when (kind) {
+            PreviewKindSample.IMAGE -> "海报初稿.png"
+            PreviewKindSample.PDF -> "空间文件柜-功能清单.pdf"
+            PreviewKindSample.ZIP -> "演示素材.zip"
+            PreviewKindSample.TEXT -> "会议纪要-1204.txt"
+            PreviewKindSample.EXTERNAL -> "产品演示.mp4"
+        }
+        val entry = entries.first { it.name == targetName }
+        openPreview(entry)
+    }
+
+    enum class PreviewKindSample { IMAGE, PDF, ZIP, TEXT, EXTERNAL }
 }
