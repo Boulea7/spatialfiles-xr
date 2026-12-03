@@ -72,8 +72,13 @@ Main.kt      W1 DefaultWindowContainer（Manifest MainPlanarWindow 1120×680）�
 ## 构建与验证
 
 ```sh
-# 本机 JDK21（云端可用 mise temurin-17）
+# 本机 JDK21（团队主力验证，Robolectric 已带 --add-opens 参数）
 JAVA_HOME=$HOME/.local/share/mise/installs/java/temurin-21 \
+ANDROID_HOME=$HOME/Library/Android/sdk \
+./gradlew --offline assembleDebug testDebugUnitTest
+
+# 云端 / CI JDK17（字节码目标 11，AGP 8.13 与 Gradle 8.13 兼容）
+JAVA_HOME=$HOME/.local/share/mise/installs/java/temurin-17 \
 ANDROID_HOME=$HOME/Library/Android/sdk \
 ./gradlew --offline assembleDebug testDebugUnitTest
 ```
@@ -98,4 +103,4 @@ python3 -I tools/vibelab_check.py .     # 仓库/物料/清单/项目规则自�
 
 ## 许可与素材
 
-产品代码与原创素材按 [`LICENSE`](LICENSE)（Apache-2.0，对齐 `docs/SPEC.md`）发布。CC0 音频、SIL-OFL 字体、原创图标与 PICO SDK 图标依赖的来源/许可/用途见 [`ASSET_CREDITS.md`](ASSET_CREDITS.md)；PICO Spatial SDK 6.3.4 为平台专有 EULA 的 Maven 依赖，本仓不复制、不再分发其二进制。
+产品代码与原创素材按 [`LICENSE`](LICENSE)（Apache-2.0，对齐 `docs/SPEC.md`）发布。CC0 音频、SIL-OFL 字体、原创图标与 PICO SDK 图标依赖的来源/许可/用途见 [`ASSET_CREDITS.md`](ASSET_CREDITS.md)；全部第三方依赖的名称、版本与许可台账见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。PICO Spatial SDK 6.3.4 为平台专有 EULA 的 Maven 依赖，本仓不复制、不再分发其二进制；v1.0 不包含 smbj / Apache Commons Compress（随 SMB 顺延 v1.1）。

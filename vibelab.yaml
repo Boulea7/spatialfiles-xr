@@ -63,7 +63,9 @@ build:
   #   git rev-parse HEAD
   tech_stack: android_spatial      # android_spatial | unity | ue | godot（自定义 <=20 字符）
   ai_tool: "Claude Code"
-  ai_model: "Claude Opus 5.5"
+  # 如实记录本仓实际 AI 协作构成：工作流大扇出（调研/测试/物料脚本）以 Haiku 为主力，
+  # 关键架构、评审与收尾由 Opus 完成；规则要求该字段 truthful_required。
+  ai_model: "Claude（haiku 与 opus 混合）"
   # 只声明已实现并验证的能力：手柄 / 标准空间交互（注视高亮 + 捏合提交 + 手柄返回）。
   features:
     - controller_support

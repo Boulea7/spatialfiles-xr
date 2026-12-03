@@ -47,8 +47,11 @@ SDK 自带的系统空间音效（`SpatialSoundEffect`）是 PICO Spatial SDK �
 
 ## 5. 第三方依赖
 
-运行时依赖的名称、版本与许可见 `THIRD_PARTY_NOTICES.md`（随数据层切片补齐
-smbj / Apache Commons Compress 等台账）。当前 UI 切片仅使用 PICO Spatial SDK
-6.3.4（平台专有 EULA，Maven AAR 依赖使用，不提交/不再分发二进制）与
-AndroidX / Kotlin / Compose 运行时（Apache-2.0）；测试期 Robolectric / Roborazzi /
-JUnit 不进入 APK。
+运行时与测试依赖的名称、版本、许可与来源见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+v1.0 运行时依赖面为 AndroidX（core-ktx 1.13.0、annotation 1.7.0、appcompat 1.6.1、
+documentfile 1.0.0，均 Apache-2.0）与 PICO Spatial SDK BOM 6.3.4（平台专有 EULA，
+Maven 依赖使用，不提交/不再分发二进制）及其传递的 Kotlin / Compose / AndroidX
+（Apache-2.0）；测试期 JUnit 4.13.2（EPL-1.0）、Robolectric 4.18.1 / Roborazzi 1.49.0
+（MIT）与 androidx.test.core 1.6.1 仅在 `testImplementation`，不进入 APK。
+smbj 与 Apache Commons Compress 随 SMB / 压缩数据层切片顺延 v1.1，**不在 v1.0
+构建与 APK 中**；引入时同步更新 `THIRD_PARTY_NOTICES.md`。
