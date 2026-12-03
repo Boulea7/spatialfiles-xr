@@ -37,8 +37,11 @@ app:
   category: application          # application | game（小写）
   icon: store/icon-1024.jpg       # 1024x1024 JPG <=4 MiB（由 tools/make_icon.py 生成）
   landscape: store/poster-2560x1440.jpg   # 2560x1440 JPG <=5 MiB（tools/make_poster.py 生成）
-  detail_images:                  # 1-7 张，每张 2560x1440 <=5 MiB
-    - store/detail-1.jpg
+  detail_images:                  # 1-7 张，每张 2560x1440；管线按 ≤4 MiB 编码
+    - store/detail-1.jpg          # 图片预览窗 + 传输（真实 JVM Compose 渲染）
+    - store/detail-2.jpg          # PDF / 图片预览窗（真实 JVM Compose 渲染）
+    - store/detail-3.jpg          # ZIP 浏览与解压（真实 JVM Compose 渲染）
+    - store/detail-4.jpg          # GazeDrop 收件箱直达（真实 JVM Compose 渲染）
   videos: []                      # 选填，最多 3 个 {file, cover}，MP4 1080p/1440p <=500 MiB
 
 version:

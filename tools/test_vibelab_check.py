@@ -661,7 +661,9 @@ app:
         self.assertEqual(d["version"]["name"], "1.0.0")
         self.assertEqual(d["build"]["features"], ["controller_support"])
         self.assertEqual(d["build"]["ai_tool"], "Claude Code")
-        self.assertEqual(d["build"]["ai_model"], "Claude Opus 5.5")
+        # ccbe562 deliberately set the truthful mixed-model record (haiku fan-out
+        # plus opus key steps); keep this assertion in sync with vibelab.yaml.
+        self.assertEqual(d["build"]["ai_model"], "Claude（haiku 与 opus 混合）")
         self.assertTrue(d["build"]["repo_url"].endswith("github.com/Boulea7/spatialfiles-xr"))
         self.assertTrue(d["app"]["description"].startswith("【PICO Space Program 参赛作品】"))
         # v1.0 fallback: the manifest must not carry template TODO placeholders.

@@ -44,6 +44,13 @@ object StoreScreenFixtures {
         enterEntry(empty)
     }
 
+    /** GazeDrop 收件箱焦点画面：选中约定的 GazeDrop 来源，网格展示投递进来的文件。 */
+    fun gazeDropInbox(locale: Locale = Locale.ZH_CN): FileCabinetController =
+        FileCabinetController().apply {
+            if (locale == Locale.EN) setLocale(AppLocale.EN)
+            selectSource(CabinetFixtures.gazedropSourceId())
+        }
+
     fun browseError(): FileCabinetController = cabinet().apply {
         showBrowseError()
     }

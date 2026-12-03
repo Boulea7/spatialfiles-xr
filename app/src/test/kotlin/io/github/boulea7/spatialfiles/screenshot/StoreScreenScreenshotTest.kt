@@ -47,6 +47,7 @@ import java.io.FileInputStream
  *   real-cabinet-list-zh.png       list view with meta lines
  *   real-cabinet-opaque-large-zh.png  reduce-transparency solid + large type
  *   real-first-run-zh.png          first-run SAF authorization guide (no source selected)
+ *   real-gazedrop-inbox-zh.png     GazeDrop 收件箱来源选中：投递文件网格 + 接收时间
  *   real-empty-zh.png              empty folder state
  *   real-error-zh.png              browse load error state
  *   real-info-dialog-zh.png        file info dialog with localized source/type labels
@@ -111,6 +112,12 @@ class StoreScreenScreenshotTest {
     @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
     fun realFirstRunChinese() {
         captureMain("real-first-run-zh.png", StoreScreenFixtures.firstRun())
+    }
+
+    @Test
+    @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
+    fun realGazeDropInboxChinese() {
+        captureMain("real-gazedrop-inbox-zh.png", StoreScreenFixtures.gazeDropInbox())
     }
 
     @Test

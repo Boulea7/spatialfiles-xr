@@ -6,24 +6,34 @@ real Compose screens and the bundled SIL-OFL Noto Sans SC font (no network, no
 Node):
 
   store/poster-2560x1440.jpg        required wide poster, exact 2560x1440 JPG <= 5 MiB
-  store/detail-1.jpg                required detail image, exact 2560x1440 JPG <= 5 MiB
+  store/detail-1.jpg .. detail-4.jpg  four detail images, each 2560x1440 JPG <= 4 MiB
   store/square-poster-1024.jpg      Space Program square poster, 1024x1024 JPG <= 5 MiB
+
+Each detail card carries a short user-facing title, one plain-language sentence
+and a corner provenance badge: ``真实界面 · JVM 渲染`` when the card is built
+from the JVM-rendered ``store/screens/real-*.png`` captures, or ``示意`` when it
+falls back to the built-in schematic mock.
 
 Brand badge, repository URL / footer line and frame caption are parameterized
 (``--brand-badge`` / ``--repo-url`` / ``--footer`` / ``--frame-caption``) with
 SpatialFiles defaults; the script never hardcodes the upstream VibeLab Starter
-branding. Feature chips describe the shipped v1.0 scope (SAF / USB / GazeDrop /
-previews / bilingual); SMB is planned for v1.1 and therefore absent from the
+branding. Poster copy and feature chips describe the shipped v1.0 value in plain
+user language (manage local / USB files in the headset, open GazeDrop files with
+one tap, preview ZIP/PDF/images without switching apps, access only the folders
+the user authorizes); SMB is planned for v1.1 and therefore absent from the
 v1.0 artwork.
 
 Default source selection (no flags): the script first looks for the real Compose
 screens rendered by `./gradlew :app:recordStoreScreens` into
 `store/screens/real-*.png` and composites `real-cabinet-zh.png` (W1 file cabinet)
-into the wide poster and `real-preview-image-zh.png` (W2 preview + transfers)
-into detail-1 (aspect-matched frames, no cropping of the UI). When those files
-are absent it falls back to the built-in clean mock of the two-window UI so the
-pipeline still ships spec-valid placeholder material, and prints/stamps the
-notice 「当前为示意界面」.
+into the wide poster. The four detail cards map to
+`real-preview-image-zh.png` (image preview), `real-preview-pdf-zh.png` (PDF
+preview), `real-preview-zip-zh.png` (ZIP tree / extract) and
+`real-gazedrop-inbox-zh.png` (GazeDrop inbox; falls back to
+`real-cabinet-zh.png`). When a screen is absent it falls back to the built-in
+clean mock of the two-window UI so the pipeline still ships spec-valid
+placeholder material, and prints/stamps the notice 「当前为示意界面」 plus the
+「示意」 corner badge.
 
 Pass a real headset screenshot with --screenshot (any size; it is always
 scaled in full proportion into the aspect-matched glass frame with no edge
@@ -56,6 +66,7 @@ import io
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
 
 try:
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -73,6 +84,12 @@ except ImportError:  # pragma: no cover
 W, H = 2560, 1440
 SQUARE = 1024
 MAX_JPG_BYTES = 5 * 1024 * 1024
+# The four store detail cards are held to the tighter 4 MiB delivery target.
+DETAIL_MAX_JPG_BYTES = 4 * 1024 * 1024
+
+# Corner provenance badges stamped on every detail card.
+REAL_SCREEN_BADGE = "真实界面 · JVM 渲染"
+SCHEMATIC_BADGE = "示意"
 
 INK = (31, 36, 48)
 INK_SECONDARY = (74, 81, 96)
@@ -98,15 +115,82 @@ DEFAULT_REPO_URL = "https://github.com/Boulea7/spatialfiles-xr"
 DEFAULT_FOOTER = "github.com/Boulea7/spatialfiles-xr  ·  空间文件柜 SpatialFiles"
 DEFAULT_FRAME_CAPTION = "空间文件柜主界面 · 真实 Compose 渲染"
 
-# v1.0 shipped value points only. SMB is deferred to v1.1 (no INTERNET permission
-# in v1.0), so no SMB/NAS chip may appear on the v1.0 store artwork.
+# v1.0 shipped value points only, written as user-facing benefits (no
+# implementation vocabulary such as SAF / dp hot zones / five-state transfers /
+# opacity toggles). SMB is deferred to v1.1 (no INTERNET permission in v1.0),
+# so no SMB/NAS chip may appear on the v1.0 store artwork.
+DEFAULT_SUBTITLE = (
+    "在头显里直接管理本机与 U 盘文件；GazeDrop 收到的文件一键打开；"
+    "ZIP、PDF、图片不用切应用就能看；不申请「所有文件」权限，只访问你授权的文件夹。"
+)
+
+# Six short chips (the store set keeps 4-6): each is a plain-language value phrase.
 DEFAULT_FEATURE_CHIPS: tuple[str, ...] = (
-    "SAF 授权访问",
-    "不申请所有文件权限",
-    "ZIP / PDF / 图片预览",
-    "GazeDrop 直达",
-    "U 盘 USB",
-    "中英双语 ZH/EN",
+    "本机 / U 盘文件",
+    "GazeDrop 一键打开",
+    "ZIP / PDF / 图片",
+    "不用切换应用",
+    "只访问授权文件夹",
+    "中英双语",
+)
+
+# Square poster carries the same value message in a compact one-line tagline
+# plus the same chip set re-flowed into two centered rows.
+DEFAULT_SQUARE_TAGLINE = "在头显里管理文件 · 收到的文件一键打开"
+
+
+class DetailSpec(NamedTuple):
+    """One store detail card: output file, preferred real-screen candidates,
+    short title, English tag line and one plain-language sentence."""
+
+    filename: str
+    sources: tuple[str, ...]
+    title_zh: str
+    title_en: str
+    description: str
+    badge: str = REAL_SCREEN_BADGE
+
+
+# Four 2560x1440 detail cards. detail-1 is the pre-existing image-preview card
+# (its CLI --caption/--caption-en defaults are preserved); detail-2..4 cover
+# PDF/image preview, ZIP browse+extract and the GazeDrop inbox. Every card is
+# composited from a real JVM-rendered Compose screen and stamped
+# REAL_SCREEN_BADGE; the pipeline swaps in the schematic mock + SCHEMATIC_BADGE
+# only when a candidate PNG is missing.
+DEFAULT_DETAIL_SPECS: tuple[DetailSpec, ...] = (
+    DetailSpec(
+        "detail-1.jpg",
+        (
+            "real-preview-image-zh.png",
+            "real-transfers-zh.png",
+            "real-preview-zip-zh.png",
+            "real-cabinet-list-zh.png",
+        ),
+        "文件柜主窗 + 独立预览窗 · 传输状态实时可见",
+        "Cabinet window + independent preview window with live transfers",
+        "在头显里看图、看文件，传输进度随时可见。",
+    ),
+    DetailSpec(
+        "detail-2.jpg",
+        ("real-preview-pdf-zh.png", "real-preview-image-zh.png"),
+        "PDF 文档，头显里直接看",
+        "Read PDFs and images right in the headset",
+        "翻页、缩放、旋转都在预览窗里完成；图片也一样，不用切换应用。",
+    ),
+    DetailSpec(
+        "detail-3.jpg",
+        ("real-preview-zip-zh.png",),
+        "ZIP 浏览与解压",
+        "Browse ZIP contents and extract in one tap",
+        "目录一层层展开，单个文件可以先预览，也能一键全部解压。",
+    ),
+    DetailSpec(
+        "detail-4.jpg",
+        ("real-gazedrop-inbox-zh.png", "real-cabinet-zh.png"),
+        "GazeDrop 收件箱直达",
+        "GazeDrop inbox: open received files instantly",
+        "别人投递给头显的文件自动进入收件箱，点开就能预览。",
+    ),
 )
 
 
@@ -677,6 +761,32 @@ def draw_schematic_badge(
     d.text((x0 + pad_x, y0 + 14), SCHEMATIC_NOTICE, font=font, fill=WHITE)
 
 
+def draw_corner_badge(
+    canvas: Image.Image,
+    text: str,
+    font_path: Path | None,
+    *,
+    right: int = W - 80,
+    top: int = 60,
+    fill: tuple[int, int, int] = ACCENT,
+    label: str = "detail corner badge",
+) -> tuple[int, int, int, int]:
+    """Stamp a compact provenance pill (e.g. 「真实界面 · JVM 渲染」) at a
+    top-right corner. White text is WCAG contrast-checked and the fill is
+    darkened automatically when needed. Returns the pill box."""
+    d = ImageDraw.Draw(canvas)
+    font = load_font(30, 600, font_path)
+    text_w = text_width(d, text, font)
+    pad_x, height = 28, 62
+    width = int(text_w) + pad_x * 2
+    x0 = right - width
+    y0 = top
+    badge_fill = contrast_safe_badge_fill(fill + (235,), label=label)
+    rounded_pill(d, (x0, y0, x0 + width, y0 + height), fill=badge_fill, radius=height // 2)
+    d.text((x0 + pad_x, y0 + 13), text, font=font, fill=WHITE)
+    return (x0, y0, x0 + width, y0 + height)
+
+
 # --------------------------------------------------------------------------- #
 # Built-in mock of the SpatialFiles two-window UI (placeholder screenshot)
 # --------------------------------------------------------------------------- #
@@ -864,48 +974,126 @@ def make_wide_poster(screenshot: Image.Image | None, font_path: Path | None,
 
 def make_detail(screenshot: Image.Image | None, font_path: Path | None,
                 caption_zh: str, caption_en: str,
-                schematic: bool = False) -> Image.Image:
+                schematic: bool = False, *,
+                description: str | None = None,
+                badge_text: str | None = None,
+                badge_fill: tuple[int, int, int] = ACCENT) -> Image.Image:
+    """One 2560x1440 detail card: short Chinese title, English tag line, an
+    optional one-sentence plain-language description, the aspect-matched
+    screenshot frame and a corner provenance badge."""
     canvas = gradient_bg((W, H), (255, 255, 255), (228, 238, 255)).convert("RGBA")
     add_glows(canvas)
     d = ImageDraw.Draw(canvas)
-    font_cap = load_font(92, 700, font_path)
-    font_cap_en = load_font(46, 700, font_path)
-    d.text((110, 70), caption_zh, font=font_cap, fill=INK)
-    d.text((114, 196), caption_en, font=font_cap_en, fill=ACCENT)
+    font_cap = load_font(88, 700, font_path)
+    font_cap_en = load_font(40, 700, font_path)
+    font_desc = load_font(38, 400, font_path)
+    d.text((110, 56), caption_zh, font=font_cap, fill=INK)
+    d.text((114, 166), caption_en, font=font_cap_en, fill=ACCENT)
+    if description:
+        draw_text_block(
+            d, description, (114, 222), font_desc, INK_SECONDARY,
+            max_width=2300, line_gap=10,
+        )
 
-    frame_area = (80, 290, 2480, 1360)
+    frame_area = (80, 330, 2480, 1360)
     shot = screenshot if screenshot is not None else render_mock_screenshot(
         frame_area[2] - frame_area[0], frame_area[3] - frame_area[1], font_path
     )
     frame_box = aspect_fit_box(frame_area, shot.size)
     rounded_frame(canvas, shot, frame_box, radius=40)
-    if schematic:
+    if badge_text:
+        draw_corner_badge(
+            canvas, badge_text, font_path, right=W - 80, top=58,
+            fill=badge_fill, label="detail corner badge",
+        )
+    elif schematic:
         draw_schematic_badge(canvas, font_path, right=W - 80, top=H - 72)
     return canvas.convert("RGB")
 
 
 def make_square_poster(icon: Image.Image | None, font_path: Path | None,
-                       title_zh: str, title_en: str) -> Image.Image:
+                       title_zh: str, title_en: str, *,
+                       tagline: str = DEFAULT_SQUARE_TAGLINE,
+                       chips: tuple[str, ...] = DEFAULT_FEATURE_CHIPS) -> Image.Image:
+    """1024x1024 Space Program square poster: app icon, bilingual title, a
+    one-line value tagline and the same short feature chips re-flowed into
+    centered rows (the square syncs the wide poster's user-facing copy)."""
     canvas = gradient_bg((SQUARE, SQUARE), (255, 255, 255), (226, 237, 255)).convert("RGBA")
     add_glows(canvas)
     d = ImageDraw.Draw(canvas)
+
+    icon_size = 380
+    icon_x = (SQUARE - icon_size) // 2
+    icon_y = 92
     if icon is not None:
-        icon = cover_fit(icon.convert("RGBA"), 460, 460)
-        mask = Image.new("L", (460, 460), 0)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, 460, 460), radius=104, fill=255)
+        icon_img = cover_fit(icon.convert("RGBA"), icon_size, icon_size)
+        mask = Image.new("L", (icon_size, icon_size), 0)
+        ImageDraw.Draw(mask).rounded_rectangle(
+            (0, 0, icon_size, icon_size), radius=92, fill=255
+        )
         # Soft shadow under icon.
         sh = Image.new("RGBA", (SQUARE, SQUARE), (0, 0, 0, 0))
         sd = ImageDraw.Draw(sh)
-        sd.rounded_rectangle((282, 250, 742, 710), radius=104, fill=(31, 36, 48, 80))
-        sh = sh.filter(ImageFilter.GaussianBlur(30))
+        sd.rounded_rectangle(
+            (icon_x, icon_y + 26, icon_x + icon_size, icon_y + icon_size + 26),
+            radius=92, fill=(31, 36, 48, 80),
+        )
+        sh = sh.filter(ImageFilter.GaussianBlur(28))
         canvas.alpha_composite(sh)
-        canvas.paste(icon, (282, 220), mask)
-    font_title = load_font(118, 700, font_path)
-    font_en = load_font(64, 700, font_path)
+        canvas.paste(icon_img, (icon_x, icon_y), mask)
+
+    font_title = load_font(96, 700, font_path)
+    font_en = load_font(52, 700, font_path)
+    font_tag = load_font(32, 400, font_path)
+    font_chip = load_font(26, 600, font_path)
+
     zh_w = text_width(d, title_zh, font_title)
-    d.text(((SQUARE - zh_w) / 2, 760), title_zh, font=font_title, fill=INK)
+    d.text(((SQUARE - zh_w) / 2, 520), title_zh, font=font_title, fill=INK)
     en_w = text_width(d, title_en, font_en)
-    d.text(((SQUARE - en_w) / 2, 900), title_en, font=font_en, fill=ACCENT)
+    d.text(((SQUARE - en_w) / 2, 648), title_en, font=font_en, fill=ACCENT)
+
+    # Centered tagline (CJK-wrapped if a future copy line is longer).
+    tag_lines = wrap_cjk(d, tagline, font_tag, SQUARE - 140)
+    tag_y = 742
+    for line in tag_lines:
+        line_w = text_width(d, line, font_tag)
+        d.text(((SQUARE - line_w) / 2, tag_y), line, font=font_tag, fill=INK_SECONDARY)
+        tag_y += font_tag.size + 8
+
+    # Chips flow into centered rows no wider than 940 px.
+    chip_h = 50
+    pad_x = 24
+    gap = 14
+    max_row_w = SQUARE - 84
+    rows: list[list[tuple[str, int]]] = []
+    current: list[tuple[str, int]] = []
+    row_w = 0
+    for chip in chips:
+        cw = int(text_width(d, chip, font_chip)) + pad_x * 2
+        added = cw + (gap if current else 0)
+        if current and row_w + added > max_row_w:
+            rows.append(current)
+            current = []
+            row_w = 0
+            added = cw
+        current.append((chip, cw))
+        row_w += added
+    if current:
+        rows.append(current)
+
+    chip_y = 856
+    for row in rows:
+        total_w = sum(cw for _, cw in row) + gap * (len(row) - 1)
+        cx = (SQUARE - total_w) // 2
+        for chip, cw in row:
+            rounded_pill(
+                d, (cx, chip_y, cx + cw, chip_y + chip_h),
+                fill=(255, 255, 255, 235),
+                outline=(210, 222, 246, 255), width=2, radius=chip_h // 2,
+            )
+            d.text((cx + pad_x, chip_y + 11), chip, font=font_chip, fill=INK)
+            cx += cw + gap
+        chip_y += chip_h + 12
     return canvas.convert("RGB")
 
 
@@ -954,11 +1142,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--title-en", default="SpatialFiles", help="English title")
     parser.add_argument(
         "--subtitle",
-        default="白色液态玻璃空间文件柜：SAF 授权访问本机文件，支持 U 盘与 GazeDrop 直达、"
-        "ZIP / PDF / 图片独立预览窗与五态传输，中英双语、降低透明度、大字号与 60dp 热区。",
+        default=DEFAULT_SUBTITLE,
+        help="Wide poster body copy (plain user-value language, no dev terms)",
     )
-    parser.add_argument("--caption", default="文件柜主窗 + 独立预览窗 · 传输状态实时可见")
-    parser.add_argument("--caption-en", default="Cabinet window + independent preview window with live transfers")
+    parser.add_argument(
+        "--caption", default=DEFAULT_DETAIL_SPECS[0].title_zh,
+        help="detail-1 Chinese title (detail-2..4 use DEFAULT_DETAIL_SPECS)",
+    )
+    parser.add_argument(
+        "--caption-en", default=DEFAULT_DETAIL_SPECS[0].title_en,
+        help="detail-1 English tag line",
+    )
     parser.add_argument("--brand-badge", default=DEFAULT_BRAND_BADGE, help="Top brand pill text")
     parser.add_argument("--repo-url", default=DEFAULT_REPO_URL, help="Public repository URL used in the footer")
     parser.add_argument("--footer", default=None, help="Footer line (default: derived from --repo-url)")
@@ -971,19 +1165,24 @@ def main(argv: list[str] | None = None) -> int:
     font_path = args.font.resolve() if args.font else None
     footer = args.footer or footer_from_repo_url(args.repo_url)
 
-    screenshot = None
-    detail_screenshot = None
-    schematic = False
+    override_shot: Image.Image | None = None
     if args.screenshot is not None:
         shot_path = args.screenshot.resolve()
         if not shot_path.exists():
             print(f"ERROR: screenshot not found: {shot_path}", file=sys.stderr)
             return 2
-        screenshot = Image.open(shot_path)
-        detail_screenshot = screenshot
-        print(f"[..] using --screenshot {shot_path} ({screenshot.size})")
+        override_shot = Image.open(shot_path)
+        print(f"[..] using --screenshot {shot_path} ({override_shot.size}) for poster + all details")
+
+    real_screens: dict[str, Path] = (
+        {} if override_shot is not None else discover_real_screens(root)
+    )
+
+    # ---- Wide poster hero ------------------------------------------------- #
+    schematic = False
+    if override_shot is not None:
+        screenshot: Image.Image | None = override_shot
     else:
-        real_screens = discover_real_screens(root)
         hero_path = pick_real_screen(
             real_screens,
             "real-cabinet-zh.png",
@@ -991,20 +1190,12 @@ def main(argv: list[str] | None = None) -> int:
             "real-first-run-zh.png",
             "real-smb-form-zh.png",
         )
-        detail_path = pick_real_screen(
-            real_screens,
-            "real-preview-image-zh.png",
-            "real-transfers-zh.png",
-            "real-preview-zip-zh.png",
-            "real-cabinet-list-zh.png",
-        )
-        if hero_path is not None and detail_path is not None:
+        if hero_path is not None:
             screenshot = Image.open(hero_path)
-            detail_screenshot = Image.open(detail_path)
             print(f"[..] poster hero <- {hero_path.relative_to(root)} ({screenshot.size})")
-            print(f"[..] detail-1   <- {detail_path.relative_to(root)} ({detail_screenshot.size})")
             print("[..] compositing real Compose screens rendered on the JVM (store/screens/real-*.png)")
         else:
+            screenshot = None
             schematic = True
             print("[WARN] 未找到 store/screens/real-*.png；退回内置 SpatialFiles 示意画法（当前为示意界面）。")
             print("       生成真实截图：JAVA_HOME=$HOME/.local/share/mise/installs/java/temurin-21 "
@@ -1016,11 +1207,43 @@ def main(argv: list[str] | None = None) -> int:
         brand_badge=args.brand_badge,
         footer=footer,
         frame_caption=args.frame_caption,
+        chips=DEFAULT_FEATURE_CHIPS,
     )
-    detail = make_detail(
-        detail_screenshot, font_path, args.caption, args.caption_en,
-        schematic=schematic,
-    )
+
+    # ---- Four detail cards (detail-1..detail-4) -------------------------- #
+    detail_outputs: list[tuple[Image.Image, Path, int]] = []
+    for index, spec in enumerate(DEFAULT_DETAIL_SPECS):
+        # detail-1 keeps the historical --caption / --caption-en CLI overrides.
+        title_zh = args.caption if index == 0 else spec.title_zh
+        title_en = args.caption_en if index == 0 else spec.title_en
+
+        if override_shot is not None:
+            card_shot: Image.Image | None = override_shot
+            badge_text = REAL_SCREEN_BADGE
+            card_schematic = False
+        else:
+            source_path = pick_real_screen(real_screens, *spec.sources)
+            if source_path is not None:
+                card_shot = Image.open(source_path)
+                badge_text = REAL_SCREEN_BADGE
+                card_schematic = False
+                print(f"[..] {spec.filename} <- {source_path.relative_to(root)} ({card_shot.size})")
+            else:
+                card_shot = None
+                badge_text = SCHEMATIC_BADGE
+                card_schematic = True
+                print(
+                    f"[WARN] {spec.filename} 缺少候选截图 {spec.sources[0]}；"
+                    "退回内置示意画法并加盖「示意」角标。"
+                )
+
+        detail = make_detail(
+            card_shot, font_path, title_zh, title_en,
+            card_schematic,
+            description=spec.description,
+            badge_text=badge_text,
+        )
+        detail_outputs.append((detail, out_dir / spec.filename, DETAIL_MAX_JPG_BYTES))
 
     icon = None
     for candidate in (root / "store/icon-1024.jpg",
@@ -1028,19 +1251,25 @@ def main(argv: list[str] | None = None) -> int:
         if candidate.exists():
             icon = Image.open(candidate)
             break
-    square = make_square_poster(icon, font_path, args.title, args.title_en)
+    square = make_square_poster(
+        icon, font_path, args.title, args.title_en,
+        tagline=DEFAULT_SQUARE_TAGLINE, chips=DEFAULT_FEATURE_CHIPS,
+    )
 
-    outputs = [
-        (poster, out_dir / "poster-2560x1440.jpg", (W, H)),
-        (detail, out_dir / "detail-1.jpg", (W, H)),
-        (square, out_dir / "square-poster-1024.jpg", (SQUARE, SQUARE)),
+    outputs: list[tuple[Image.Image, Path, tuple[int, int], int]] = [
+        (poster, out_dir / "poster-2560x1440.jpg", (W, H), MAX_JPG_BYTES),
+        *[
+            (image, path, (W, H), max_bytes)
+            for image, path, max_bytes in detail_outputs
+        ],
+        (square, out_dir / "square-poster-1024.jpg", (SQUARE, SQUARE), MAX_JPG_BYTES),
     ]
     ok = True
-    for image, path, expected_size in outputs:
-        nbytes = save_jpg_limited(image, path, MAX_JPG_BYTES)
+    for image, path, expected_size, max_bytes in outputs:
+        nbytes = save_jpg_limited(image, path, max_bytes)
         with Image.open(path) as check:
             size_ok = check.size == expected_size
-        size_ok = size_ok and nbytes <= MAX_JPG_BYTES
+        size_ok = size_ok and nbytes <= max_bytes
         ok = ok and size_ok
         try:
             shown_path: Path | str = path.relative_to(root)
@@ -1048,7 +1277,8 @@ def main(argv: list[str] | None = None) -> int:
             # --out-dir may point outside --root (e.g. a /tmp verification run).
             shown_path = path
         print(f"[{'ok' if size_ok else 'FAIL'}] {shown_path} "
-              f"{expected_size[0]}x{expected_size[1]} JPEG {nbytes // 1024} KiB (limit 5 MiB)")
+              f"{expected_size[0]}x{expected_size[1]} JPEG {nbytes // 1024} KiB "
+              f"(limit {max_bytes // (1024 * 1024)} MiB)")
     if not ok:
         print("ERROR: poster pipeline verification failed.", file=sys.stderr)
         return 1
@@ -1056,7 +1286,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Poster pipeline complete with the built-in schematic mock（当前为示意界面）; "
               "run :app:recordStoreScreens and re-run this script to ship real screens.")
     else:
-        print("Poster pipeline complete: poster/detail/square use the real JVM-rendered Compose screens.")
+        print("Poster pipeline complete: poster, detail-1..4 and square use the real JVM-rendered Compose screens.")
     return 0
 
 

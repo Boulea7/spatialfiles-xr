@@ -370,11 +370,34 @@ class BrandingTests(unittest.TestCase):
 
     def test_feature_chips_match_v1_scope_and_exclude_smb(self) -> None:
         joined = " ".join(mp.DEFAULT_FEATURE_CHIPS)
-        for required in ("SAF", "GazeDrop", "USB", "双语"):
+        # New user-facing value chips keep the shipped v1.0 themes.
+        for required in ("GazeDrop", "ZIP", "PDF", "图片", "U 盘", "授权文件夹", "双语"):
             self.assertIn(required, joined)
+        # 4-6 short chips.
+        self.assertGreaterEqual(len(mp.DEFAULT_FEATURE_CHIPS), 4)
+        self.assertLessEqual(len(mp.DEFAULT_FEATURE_CHIPS), 6)
+        for chip in mp.DEFAULT_FEATURE_CHIPS:
+            self.assertLessEqual(len(chip), 14, msg=f"chip too long: {chip!r}")
         # SMB 已按 §4.2 回退到 v1.1：v1.0 海报不得宣传 SMB/NAS。
         self.assertNotIn("SMB", joined)
         self.assertNotIn("NAS", joined)
+
+    def test_default_store_copy_is_user_facing_without_dev_terms(self) -> None:
+        # The rewritten poster body / chips / square tagline must not carry the
+        # implementation vocabulary called out in the store-material task.
+        copy_blob = "\n".join(
+            (mp.DEFAULT_SUBTITLE, mp.DEFAULT_SQUARE_TAGLINE,
+             *mp.DEFAULT_FEATURE_CHIPS,
+             *(spec.description for spec in mp.DEFAULT_DETAIL_SPECS))
+        )
+        for banned in ("60dp", "热区", "五态", "降低透明度", "SAF", "SMB", "NAS",
+                       "dp 热区", "Composition", "Roborazzi"):
+            self.assertNotIn(banned, copy_blob, msg=f"dev term {banned!r} in store copy")
+        # The suggested value directions are all present in the poster body.
+        for required in ("头显", "U 盘", "GazeDrop", "一键打开", "ZIP", "PDF",
+                         "不用切应用", "所有文件", "授权的文件夹"):
+            self.assertIn(required, mp.DEFAULT_SUBTITLE,
+                          msg=f"value point {required!r} missing from subtitle")
 
     def test_default_poster_renders_spatial_brand_with_contrast_log(self) -> None:
         buf = io.StringIO()
@@ -412,16 +435,95 @@ class PosterCliTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
             self.assertIn("[contrast]", proc.stdout)
             self.assertIn("top brand badge", proc.stdout)
-            for name, size in (
-                ("poster-2560x1440.jpg", (2560, 1440)),
-                ("detail-1.jpg", (2560, 1440)),
-                ("square-poster-1024.jpg", (1024, 1024)),
-            ):
+            expected_files = [
+                ("poster-2560x1440.jpg", (2560, 1440), 5 * 1024 * 1024),
+                ("detail-1.jpg", (2560, 1440), 4 * 1024 * 1024),
+                ("detail-2.jpg", (2560, 1440), 4 * 1024 * 1024),
+                ("detail-3.jpg", (2560, 1440), 4 * 1024 * 1024),
+                ("detail-4.jpg", (2560, 1440), 4 * 1024 * 1024),
+                ("square-poster-1024.jpg", (1024, 1024), 5 * 1024 * 1024),
+            ]
+            for name, size, limit in expected_files:
                 path = out_dir / name
                 self.assertTrue(path.is_file(), msg=f"missing {name}: {proc.stdout}")
                 with Image.open(path) as im:
                     self.assertEqual(im.size, size, msg=name)
-                self.assertLessEqual(path.stat().st_size, 5 * 1024 * 1024)
+                self.assertLessEqual(path.stat().st_size, limit, msg=name)
+            # The override screenshot feeds every detail card.
+            self.assertIn("for poster + all details", proc.stdout)
+
+
+@unittest.skipUnless(HAS_PIL, "Pillow 未安装；按 store/README.md 建 .venv 并安装 pillow 后运行")
+class DetailSpecPipelineTests(unittest.TestCase):
+    """Four detail cards: spec table, badge rendering and full main() run."""
+
+    def test_detail_specs_are_four_unique_cards_with_copy_and_badge(self) -> None:
+        specs = mp.DEFAULT_DETAIL_SPECS
+        self.assertEqual(len(specs), 4)
+        self.assertEqual(
+            [spec.filename for spec in specs],
+            ["detail-1.jpg", "detail-2.jpg", "detail-3.jpg", "detail-4.jpg"],
+        )
+        self.assertEqual(len({spec.filename for spec in specs}), 4)
+        for spec in specs:
+            self.assertTrue(spec.title_zh.strip(), msg=spec.filename)
+            self.assertTrue(spec.title_en.strip(), msg=spec.filename)
+            self.assertTrue(spec.description.strip(), msg=spec.filename)
+            self.assertGreaterEqual(len(spec.sources), 1)
+            self.assertEqual(spec.badge, mp.REAL_SCREEN_BADGE)
+        # The three new cards map to the required topics.
+        joined = " ".join(spec.title_zh + spec.description for spec in specs)
+        for topic in ("PDF", "ZIP", "解压", "GazeDrop", "收件箱"):
+            self.assertIn(topic, joined)
+
+    def test_make_detail_renders_description_and_corner_badge(self) -> None:
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            detail = mp.make_detail(
+                None, None, "ZIP 浏览与解压", "Browse ZIP contents",
+                description="目录一层层展开，也能一键全部解压。",
+                badge_text=mp.REAL_SCREEN_BADGE,
+            )
+        output = buf.getvalue()
+        self.assertEqual(detail.size, (mp.W, mp.H))
+        self.assertEqual(detail.mode, "RGB")
+        self.assertIn("detail corner badge", output)
+        self.assertIn("5.18:1", output)  # ACCENT fill is contrast-safe as-is
+
+    def test_make_square_poster_renders_tagline_and_chips(self) -> None:
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            square = mp.make_square_poster(
+                None, None, "空间文件柜", "SpatialFiles",
+                tagline=mp.DEFAULT_SQUARE_TAGLINE, chips=mp.DEFAULT_FEATURE_CHIPS,
+            )
+        self.assertEqual(square.size, (mp.SQUARE, mp.SQUARE))
+        self.assertEqual(square.mode, "RGB")
+
+    def test_main_generates_four_details_from_real_screens(self) -> None:
+        repo_root = TOOLS_DIR.parent
+        with tempfile.TemporaryDirectory(prefix="make-poster-details-") as tmp:
+            out_dir = Path(tmp) / "store"
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = mp.main(["--root", str(repo_root), "--out-dir", str(out_dir)])
+            output = buf.getvalue()
+            self.assertEqual(rc, 0, msg=output)
+            for name in ("poster-2560x1440.jpg", "detail-1.jpg", "detail-2.jpg",
+                         "detail-3.jpg", "detail-4.jpg", "square-poster-1024.jpg"):
+                path = out_dir / name
+                self.assertTrue(path.is_file(), msg=f"missing {name}: {output}")
+            for name in ("detail-1.jpg", "detail-2.jpg", "detail-3.jpg", "detail-4.jpg"):
+                path = out_dir / name
+                with Image.open(path) as im:
+                    self.assertEqual(im.size, (2560, 1440), msg=name)
+                self.assertLessEqual(path.stat().st_size, mp.DETAIL_MAX_JPG_BYTES, msg=name)
+            # The GazeDrop card must come from the dedicated real render.
+            self.assertIn("detail-4.jpg <- store/screens/real-gazedrop-inbox-zh.png", output)
+            self.assertIn("detail-2.jpg <- store/screens/real-preview-pdf-zh.png", output)
+            self.assertIn("detail-3.jpg <- store/screens/real-preview-zip-zh.png", output)
+            # Every detail card logs a contrast-checked corner badge.
+            self.assertGreaterEqual(output.count("detail corner badge"), 4)
 
 
 if __name__ == "__main__":
