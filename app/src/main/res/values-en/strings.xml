@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SpatialFiles</string>
+    <string name="tab_hello">Hello</string>
+    <string name="tab_craft">Craft</string>
+    <string name="tab_windows">Windows</string>
+    <string name="heading_hello">Hello Space</string>
+    <string name="heading_craft">Clean white liquid glass</string>
+    <string name="heading_windows">One main window, many spatial windows</string>
+    <string name="subtitle_spec">VibeLab Starter · PICO Spatial Compose 6.3.4 · Main window + independent second window + Subwindow · >=60dp targets</string>
+    <string name="action_greet">Say hello</string>
+    <string name="action_play_audio_cue">Preview sound</string>
+    <string name="action_open_second_window">Open second window</string>
+    <string name="action_open_inspector">Open right inspector</string>
+    <string name="action_close_inspector">Close inspector</string>
+    <string name="action_reset_counter">Reset count</string>
+    <string name="inspector_title">Count details</string>
+    <string name="second_window_title">Second window</string>
+    <string name="status_ready">Ready · Hello Space</string>
+</resources>

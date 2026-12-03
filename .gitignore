@@ -1,0 +1,29 @@
+# Gradle / Android build outputs
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+.cxx/
+
+# Local secrets and Vibe Lab CLI state (never commit)
+.env
+*.keystore
+*.jks
+.vibelab/
+
+# Python tooling (tools/*.py are stdlib + optional Pillow; local venvs are ignored)
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# macOS / editor
+.DS_Store
+*.swp
+
+# Keep the PXRC-Package-R1001 3-layer spatial icon assets tracked in git even if a
+# global ignore rule excludes PNGs.
+!app/src/main/res/drawable/*.png
+!app/src/main/res/mipmap-xxxhdpi/*.png
