@@ -282,6 +282,21 @@ object FilesIcons {
         }
     }
 
+    /** 人像 / 账户（SMB 用户名等账户字段；PICO 图标集无干净的单线人像）。 */
+    val User: ImageVector by lazy {
+        strokeIcon("FilesUser", strokeWidth = 1.9f) {
+            // 头部圆（上下两个半弧拼成整圆）。
+            moveTo(12f, 4.6f)
+            arcTo(3.4f, 3.4f, 0f, false, true, 12f, 11.4f)
+            arcTo(3.4f, 3.4f, 0f, false, true, 12f, 4.6f)
+            close()
+            // 肩线：从左肩经颈下到右肩的圆弧。
+            moveTo(4.6f, 20f)
+            quadTo(4.8f, 14.6f, 12f, 14.6f)
+            quadTo(19.2f, 14.6f, 19.4f, 20f)
+        }
+    }
+
     /** 音乐音符（音频类型）。 */
     val MusicNote: ImageVector by lazy {
         strokeIcon("FilesMusicNote") {

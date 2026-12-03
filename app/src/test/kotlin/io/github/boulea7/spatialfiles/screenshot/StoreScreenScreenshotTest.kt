@@ -3,9 +3,13 @@ package io.github.boulea7.spatialfiles.screenshot
 import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -353,11 +357,20 @@ class StoreScreenScreenshotTest {
         FilesTextDensity(controller) {
             Box(modifier = Modifier.fillMaxSize().background(CaptureBackdrop)) {
                 GlassWindowFrame(controller) {
-                    FormCard(
-                        controller = controller,
-                        actions = NoopFilesActions,
-                        core = CoreI18n.forLocale(controller.locale),
-                    )
+                    // 与生产 SmbFormScreen 一致使用纵向滚动：最高的全角校验态（错误文案 +
+                    // 替换按钮）高于 680dp 视口时，内容按自然高度测量、视口边缘裁剪，
+                    // 避免固定高度约束下溢出的 CTA 被压缩成残条。
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        FormCard(
+                            controller = controller,
+                            actions = NoopFilesActions,
+                            core = CoreI18n.forLocale(controller.locale),
+                        )
+                    }
                 }
             }
         }

@@ -146,8 +146,10 @@ internal fun FormCard(controller: FileCabinetController, actions: FilesActions, 
                 fill = SpatialTokens.GlassWindow,
                 opaque = controller.opaqueSurfaces,
             )
-            .padding(SpatialTokens.SectionGap),
-        verticalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
+            .padding(SpatialTokens.CardPadding),
+        // 表单字段组之间用 12dp 紧凑节奏（控件本身仍保持 60dp 热区），
+        // 保证带行内校验 / 替换动作的最高状态在 W1 680dp 窗内也能完整呈现 CTA。
+        verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space3),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin), verticalAlignment = Alignment.Top) {
             SmbField(
@@ -206,7 +208,7 @@ internal fun FormCard(controller: FileCabinetController, actions: FilesActions, 
                 placeholder = copy.smbFieldUsernameHint,
                 modifier = Modifier.weight(1f),
                 opaque = controller.opaqueSurfaces,
-                leadingIcon = PicoIcons.Outlined.Lock,
+                leadingIcon = FilesIcons.User,
             )
             SmbField(
                 label = copy.smbFieldDomain,
@@ -310,6 +312,8 @@ private fun SmbField(
                     fill = SpatialTokens.GlassInput,
                     opaque = opaque,
                 )
+                // 垂直内边距 + 占位符显式行高：保证 17sp 中文占位（如「仅加密保存在本机」）
+                // 的下行笔画完整，不被文本框装饰层裁掉底部。
                 .padding(horizontal = SpatialTokens.Space4, vertical = SpatialTokens.Space2),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
@@ -323,7 +327,14 @@ private fun SmbField(
                 modifier = Modifier.weight(1f),
                 colors = brandedTextFieldColors(),
                 placeholder = placeholder?.let {
-                    { Text(it, fontSize = SpatialTokens.BodySize, color = SpatialTokens.TextPlaceholder) }
+                    {
+                        Text(
+                            it,
+                            fontSize = SpatialTokens.BodySize,
+                            lineHeight = SpatialTokens.BodySize * 1.35f,
+                            color = SpatialTokens.TextPlaceholder,
+                        )
+                    }
                 },
                 singleLine = true,
                 isError = error != null,

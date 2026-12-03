@@ -2,6 +2,8 @@ package io.github.boulea7.spatialfiles.ui
 
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +22,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,9 +31,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -178,6 +186,65 @@ fun FilesIconButton(
         )
     }
 }
+
+/**
+ * 卡片右上角 / 列表行尾的紧凑「更多」按钮：视觉仅 [OVERFLOW_VISUAL_SIZE]（36dp）
+ * 的低对比省略号，外层透明盒保持 [SpatialTokens.HitMin]（60dp）眼手热区；
+ * hover / 聚焦时浮出浅底并加深图标，平时不与类型图标争夺视觉权重。
+ */
+@Composable
+fun FilesOverflowButton(
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconSize: Int = 18,
+    /** 36dp 视觉块在 60dp 透明热区内的对齐：卡片角标用 TopEnd 贴角，行尾用 Center。 */
+    visualAlignment: Alignment = Alignment.Center,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
+    val highlighted = hovered || focused
+    val visualBg by animateColorAsState(
+        targetValue = if (highlighted) SpatialTokens.GlassSurface else Color.Transparent,
+        animationSpec = tween(durationMillis = SpatialTokens.DurFastMs),
+        label = "overflowButtonBg",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (highlighted) SpatialTokens.TextPrimary else SpatialTokens.TextMuted,
+        animationSpec = tween(durationMillis = SpatialTokens.DurFastMs),
+        label = "overflowButtonTint",
+    )
+    Box(
+        modifier = modifier
+            .size(SpatialTokens.HitMin)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = contentDescription,
+            ) { onClick() },
+        contentAlignment = visualAlignment,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(OVERFLOW_VISUAL_SIZE)
+                .clip(RoundedCornerShape(SpatialTokens.RadiusIcon))
+                .background(visualBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = PicoIcons.Outlined.Ellipsis,
+                contentDescription = contentDescription,
+                tint = iconTint,
+                modifier = Modifier.size(iconSize.dp),
+            )
+        }
+    }
+}
+
+/** [FilesOverflowButton] 的纯视觉尺寸；热区由外层 60dp 盒承担。 */
+private val OVERFLOW_VISUAL_SIZE: Dp = 36.dp
 
 /** 设置行：标题 + 说明 + 品牌色 Switch（热区 ≥60dp）。 */
 @Composable

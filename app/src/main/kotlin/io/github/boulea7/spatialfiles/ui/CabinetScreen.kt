@@ -451,10 +451,12 @@ private fun CabinetPane(controller: FileCabinetController, actions: FilesActions
 private fun BreadcrumbRow(controller: FileCabinetController) {
     val copy = controller.copy
     val crumbs = controller.crumbs
+    // 紧凑标题 / 面包屑条：当前目录名即末级面包屑，不再用 60dp 最小高把文字顶在
+    // 行首、在标题与搜索栏之间留出约 100px 死白；可点祖先 crumb 靠内边距保持舒适热区。
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 40.dp)
             .horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -478,11 +480,10 @@ private fun BreadcrumbRow(controller: FileCabinetController) {
             Text(
                 text = crumbText,
                 modifier = Modifier
-                    .heightIn(min = SpatialTokens.HitMin)
                     .clip(RoundedCornerShape(SpatialTokens.RadiusControl))
                     .spatialHoverEffect()
                     .clickable(enabled = !isLast, role = Role.Button) { controller.jumpCrumb(index) }
-                    .padding(horizontal = SpatialTokens.Space3),
+                    .padding(horizontal = SpatialTokens.Space3, vertical = SpatialTokens.Space2),
                 fontSize = SpatialTokens.BodySize,
                 fontWeight = if (isLast) SpatialTokens.StrongWeight else SpatialTokens.BodyWeight,
                 color = if (isLast) SpatialTokens.TextPrimary else SpatialTokens.AccentSurface,
@@ -791,21 +792,21 @@ private fun FileRow(entry: FileEntry, controller: FileCabinetController, actions
                 maxLines = 1,
             )
         }
-        FilesIconButton(
-            icon = PicoIcons.Outlined.Ellipsis,
+        FilesOverflowButton(
             contentDescription = controller.copy.actionMore,
             onClick = {
                 actions.select()
                 controller.showContextMenu(entry)
             },
-            iconSize = 22,
         )
     }
 }
 
 @Composable
 private fun FileGridCard(entry: FileEntry, controller: FileCabinetController, actions: FilesActions) {
-    Column(
+    // 卡片本体可点（打开 / 下钻）；「…」是右上角独立的紧凑溢出按钮（60dp 透明热区），
+    // 不再与类型瓷砖并排成为两个等大色块。
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .spatialGlassSurface(
@@ -818,34 +819,33 @@ private fun FileGridCard(entry: FileEntry, controller: FileCabinetController, ac
                 handleFileClick(entry, controller, actions)
             }
             .padding(SpatialTokens.Space4),
-        verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FileTypeTile(entry, size = 56.dp)
-            Spacer(Modifier.weight(1f))
-            FilesIconButton(
-                icon = PicoIcons.Outlined.Ellipsis,
-                contentDescription = controller.copy.actionMore,
-                onClick = {
-                    actions.select()
-                    controller.showContextMenu(entry)
-                },
-                iconSize = 20,
+        Column(verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space2)) {
+            // 类型图标是卡片主体（略放大），右上角留给小尺寸溢出按钮。
+            FileTypeTile(entry, size = 60.dp)
+            Text(
+                text = entry.name,
+                fontSize = SpatialTokens.BodySmSize,
+                fontWeight = SpatialTokens.StrongWeight,
+                color = SpatialTokens.TextPrimary,
+                maxLines = 2,
+            )
+            Text(
+                text = fileMeta(entry, controller, compact = true),
+                fontSize = SpatialTokens.CaptionSize,
+                fontWeight = SpatialTokens.RegularWeight,
+                color = SpatialTokens.TextMuted,
+                maxLines = 1,
             )
         }
-        Text(
-            text = entry.name,
-            fontSize = SpatialTokens.BodySmSize,
-            fontWeight = SpatialTokens.StrongWeight,
-            color = SpatialTokens.TextPrimary,
-            maxLines = 2,
-        )
-        Text(
-            text = fileMeta(entry, controller, compact = true),
-            fontSize = SpatialTokens.CaptionSize,
-            fontWeight = SpatialTokens.RegularWeight,
-            color = SpatialTokens.TextMuted,
-            maxLines = 1,
+        FilesOverflowButton(
+            contentDescription = controller.copy.actionMore,
+            onClick = {
+                actions.select()
+                controller.showContextMenu(entry)
+            },
+            modifier = Modifier.align(Alignment.TopEnd),
+            visualAlignment = Alignment.TopEnd,
         )
     }
 }
