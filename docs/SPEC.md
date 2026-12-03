@@ -64,6 +64,15 @@
 - **隐私说明**：所有网络连接只发往用户自填的局域网主机，代码与依赖中不存在任何厂商云端点、统计、崩溃上报或广告 SDK（门禁扫描 Firebase/Bugly/Sentry/Umeng/OkHttp 等关键字）；SMB 密码经 Android Keystore AES/GCM 加密存入私有 `servers.json`，仅在建立连接时于 IO 线程内存解密，不写日志、不进 StateFlow 持久状态、不进异常消息；无账号、无云同步、无第三方中继。隐私政策 `docs/PRIVACY.md`（中英双版）逐项写明收集项、存储位置、网络去向、SAF 授权范围与撤回路径。
 - **回退闸门**：Day5（SMB 最大技术风险点）若中文表单 + 连接主链路当日未打通，SMB 整体顺延 **v1.1**：v1.0 不出现 SMB 入口，Manifest 移除 `INTERNET` 与 `ACCESS_NETWORK_STATE`，其余 15 项（本地/USB/GazeDrop/ZIP/图片/PDF/双窗/双语/soak）构成完整无网络参赛切片。除 SMB 外，任何功能都不申请网络权限。
 
+> **执行记录（2026-12-04，评审批次落地）：§4.2 回退闸门已触发并执行。** 离线构建闸门（`--offline`）的 Gradle 缓存中没有 smbj 0.14.0 及其传递依赖，无法在不破坏离线验收的前提下接入真实 SMB 客户端；按上述闸门把 SMB 整体顺延 v1.1。实际落地：
+> 1. `AndroidManifest.xml` 不声明 `INTERNET` / `ACCESS_NETWORK_STATE`，合并清单经核验无网络权限（仅 androidx 自动生成的 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`）；
+> 2. 生产导航移除 SMB 入口（首启引导与 SourceRail 的「添加服务器」行、默认 SMB 来源运行时），v1.0 海报/简介/隐私文案只宣传 SAF / USB / GazeDrop / 预览 / 双语范围；
+> 3. SMB 离线基础代码全部保留并加固：`SmbFormScreen` / `FormCard` / `SmbErrorAdvisor` / `SmbFormValidator` / `ServerStore` / `CredentialCipher`、控制器测试与 Roborazzi 截图（表单、全角拦截、建议卡、已保存服务器），新增测试覆盖测试协程取消 / 路由离开取消后不回填结果（评审 #10）与主按钮 busy 时不再兼任取消（评审 #6）；
+> 4. `docs/PRIVACY.md` 中英双版写明 v1.0 无网络权限与 v1.1 SMB 的权限理由 / Keystore 凭据计划；`vibelab.yaml` 描述与版本说明同步该范围；
+> 5. 真实本地主链路在本批次接通：`FileSource` 端口 + `SafFileSource`（DocumentFile）+ `SourceStore`（sources.json）+ `takePersistableUriPermission` 重启恢复，替代纯夹具来源（评审 #11/#14）。
+>
+> v1.1 恢复 SMB 时按本节原方案接入 smbj、声明 INTERNET 并更新隐私政策与权限表。
+
 ## 5. 核心体验流程（注视 + 捏合，逐步界面状态）
 
 输入总原则：系统 InteractionKit 把注视映射为面板 hover 高亮（**hover 零震动、零音效、不触发动作**）；裸手捏合 = 点击/确认；长按捏合约 350ms（带进度环）= 拖拽起手或上下文菜单；双手同时捏合并改变两手间距 = 缩放；单手捏合拖拽 = 平移/拖文件。每条流程均有手柄射线+扳机与物理键盘等价路径（映射表见 §9）。

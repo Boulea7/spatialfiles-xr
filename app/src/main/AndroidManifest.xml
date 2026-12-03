@@ -6,6 +6,17 @@
         android:required="false"
         android:version="1" />
 
+    <!-- U 盘 / 外接卷经系统 StorageProvider + SAF 访问；App 不直接打开 USB 设备。 -->
+    <uses-feature
+        android:name="android.hardware.usb.host"
+        android:required="false" />
+
+    <!--
+      v1.0 按 docs/SPEC.md §4.2 回退闸门不声明 INTERNET：本地 SAF / USB / GazeDrop
+      （目录约定 + VIEW/SEND content URI）/ ZIP / 预览全部离线可用；SMB 顺延 v1.1，
+      届时再声明 INTERNET 并补齐 docs/PRIVACY.md 的权限理由。
+    -->
+
     <!-- Note: When enabling SensePack / TrackingPack inside a Full Space Stage, declare and request
          com.picovr.permission.SPATIAL_DATA, HAND_TRACKING, EYE_TRACKING, or ETFR at runtime. -->
 
@@ -33,6 +44,18 @@
             android:name="icon.sdf.list"
             android:resource="@array/icon_sdf_list" />
 
+        <!-- 把 cache/shared、files/spatialfiles/transfers 内文件以 content:// + 临时读授权
+             交给外部播放器 / 系统选择器（SPEC §10 FileProvider 矩阵；只暴露这两个子目录）。 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="io.github.boulea7.spatialfiles.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <activity
             android:name=".platform.LaunchActivity"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|density|uiMode|keyboardHidden|navigation|keyboard"
@@ -41,6 +64,31 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- GazeDrop / 系统文件与相册「用空间文件柜打开」：VIEW content URI 直达 W2（F5 路径 B）。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+
+            <!-- 系统分享面板「分享到空间文件柜」：ACTION_SEND 单文件 content URI。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="*/*" />
             </intent-filter>
 
             <meta-data

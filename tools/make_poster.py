@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""VibeLab Starter store-material pipeline.
+"""SpatialFiles (空间文件柜) store-material pipeline.
 
 Produces the PICO Vibe Lab / Space Program marketing images from the JVM-rendered
 real Compose screens and the bundled SIL-OFL Noto Sans SC font (no network, no
@@ -8,6 +8,13 @@ Node):
   store/poster-2560x1440.jpg        required wide poster, exact 2560x1440 JPG <= 5 MiB
   store/detail-1.jpg                required detail image, exact 2560x1440 JPG <= 5 MiB
   store/square-poster-1024.jpg      Space Program square poster, 1024x1024 JPG <= 5 MiB
+
+Brand badge, repository URL / footer line and frame caption are parameterized
+(``--brand-badge`` / ``--repo-url`` / ``--footer`` / ``--frame-caption``) with
+SpatialFiles defaults; the script never hardcodes the upstream VibeLab Starter
+branding. Feature chips describe the shipped v1.0 scope (SAF / USB / GazeDrop /
+previews / bilingual); SMB is planned for v1.1 and therefore absent from the
+v1.0 artwork.
 
 Default source selection (no flags): the script first looks for the real Compose
 screens rendered by `./gradlew :app:recordStoreScreens` into
@@ -31,13 +38,15 @@ punctuation/spaces/interpunct and protected two-character words).
 Requirements: Pillow. Install into a virtualenv (recommended on Homebrew/uv
 Python, which is PEP 668 externally managed):
 ``python3 -m venv .venv && .venv/bin/pip install pillow`` then run with
-``.venv/bin/python tools/make_poster.py``; or ``python3 -m pip install --user pillow``
-on a Python that allows user installs.
+``.venv/bin/python tools/make_poster.py``; or use uv:
+``uv run --with pillow python3 tools/make_poster.py``.
 
 Examples:
-  python3 tools/make_poster.py
-  python3 tools/make_poster.py --screenshot store/source/hello-space-capture.png \
-      --title "我的空间应用" --title-en "My Spatial App"
+  uv run --with pillow python3 tools/make_poster.py
+  python3 tools/make_poster.py --screenshot store/source/headset-capture.png \\
+      --title "空间文件柜" --title-en "SpatialFiles" \\
+      --brand-badge "SPATIALFILES · SPACE PROGRAM" \\
+      --repo-url "https://github.com/Boulea7/spatialfiles-xr"
 """
 
 from __future__ import annotations
@@ -79,6 +88,32 @@ GLASS = (255, 255, 255)
 # repeatedly measured borderline brand pills at 3.9-4.2:1, so every
 # white-on-color pill is run through contrast_safe_badge_fill() below.
 MIN_BADGE_CONTRAST = 4.5
+
+# --------------------------------------------------------------------------- #
+# SpatialFiles branding defaults (overridable via CLI; never the starter's)
+# --------------------------------------------------------------------------- #
+
+DEFAULT_BRAND_BADGE = "SPATIALFILES · 空间文件柜"
+DEFAULT_REPO_URL = "https://github.com/Boulea7/spatialfiles-xr"
+DEFAULT_FOOTER = "github.com/Boulea7/spatialfiles-xr  ·  空间文件柜 SpatialFiles"
+DEFAULT_FRAME_CAPTION = "空间文件柜主界面 · 真实 Compose 渲染"
+
+# v1.0 shipped value points only. SMB is deferred to v1.1 (no INTERNET permission
+# in v1.0), so no SMB/NAS chip may appear on the v1.0 store artwork.
+DEFAULT_FEATURE_CHIPS: tuple[str, ...] = (
+    "SAF 授权访问",
+    "不申请所有文件权限",
+    "ZIP / PDF / 图片预览",
+    "GazeDrop 直达",
+    "U 盘 USB",
+    "中英双语 ZH/EN",
+)
+
+
+def footer_from_repo_url(repo_url: str) -> str:
+    """Build the small footer line from a repository URL (host/path only)."""
+    host_path = repo_url.removeprefix("https://").removeprefix("http://").rstrip("/")
+    return f"{host_path}  ·  空间文件柜 SpatialFiles"
 
 
 # --------------------------------------------------------------------------- #
@@ -643,11 +678,11 @@ def draw_schematic_badge(
 
 
 # --------------------------------------------------------------------------- #
-# Built-in mock of the Hello Space two-window UI (placeholder screenshot)
+# Built-in mock of the SpatialFiles two-window UI (placeholder screenshot)
 # --------------------------------------------------------------------------- #
 
 def render_mock_screenshot(w: int, h: int, font_path: Path | None = None) -> Image.Image:
-    """Clean side-by-side mock of the Hello Space main window + second window."""
+    """Clean side-by-side mock of the SpatialFiles cabinet main window + preview window."""
     img = gradient_bg((w, h), (252, 253, 255), (238, 244, 255)).convert("RGBA")
     d = ImageDraw.Draw(img)
     s = h / 900.0  # proportional scale against the reference 900 px height
@@ -683,15 +718,15 @@ def render_mock_screenshot(w: int, h: int, font_path: Path | None = None) -> Ima
         dr = int(11 * s)
         d.ellipse((dx - dr, dot_y - dr, dx + dr, dot_y + dr), fill=color)
     d.text((mx0 + int(180 * s), dot_y - int(19 * s)),
-           "Hello Space · 你好，空间", font=f(26, 600), fill=INK_MUTED)
+           "SpatialFiles · 空间文件柜", font=f(26, 600), fill=INK_MUTED)
 
     inner_x = mx0 + int(44 * s)
     inner_w = mx1 - mx0 - int(88 * s)
     cy = my0 + int(128 * s)
-    d.text((inner_x, cy), "你好，空间", font=f(82, 700), fill=INK)
+    d.text((inner_x, cy), "空间文件柜", font=f(82, 700), fill=INK)
     cy += int(108 * s)
     cy_end = draw_text_block(
-        d, "最小高质量 PICO Spatial Compose 模板：主窗口与独立第二窗口实时同步。",
+        d, "白色液态玻璃文件柜：SAF / U 盘 / GazeDrop 来源，主窗与独立预览窗实时同步。",
         (inner_x, cy), f(29, 400), INK_SECONDARY, max_width=inner_w, line_gap=int(10 * s),
     )
     cy = cy_end + int(40 * s)
@@ -702,11 +737,11 @@ def render_mock_screenshot(w: int, h: int, font_path: Path | None = None) -> Ima
     d.rounded_rectangle(counter_box, radius=int(26 * s), fill=(242, 245, 250, 255),
                         outline=(222, 230, 246, 255), width=max(1, int(2 * s)))
     d.text((counter_box[0] + int(34 * s), counter_box[1] + int(26 * s)),
-           "本次问候计数", font=f(29, 600), fill=INK_SECONDARY)
+           "当前目录项目", font=f(29, 600), fill=INK_SECONDARY)
     d.text((counter_box[0] + int(30 * s), counter_box[1] + int(66 * s)),
-           "3", font=f(104, 700), fill=ACCENT)
+           "12", font=f(104, 700), fill=ACCENT)
     btn_font = f(32, 700)
-    btn_text = "打个招呼 +1"
+    btn_text = "打开预览"
     btn_w = int(text_width(d, btn_text, btn_font)) + int(88 * s)
     btn_h = int(92 * s)
     btn_box = (counter_box[2] - btn_w - int(30 * s),
@@ -725,12 +760,12 @@ def render_mock_screenshot(w: int, h: int, font_path: Path | None = None) -> Ima
     card(comp_box, int(30 * s), outline=ACCENT + (130,), width=3)
     c_inner = cx0 + int(36 * s)
     c_w = cx1 - cx0 - int(72 * s)
-    d.text((c_inner, cy0 + int(44 * s)), "第二窗口", font=f(42, 700), fill=INK)
-    d.text((c_inner, cy0 + int(112 * s)), "Second window", font=f(26, 600), fill=INK_MUTED)
-    d.text((c_inner, cy0 + int(196 * s)), "3", font=f(104, 700), fill=ACCENT)
-    d.text((c_inner, cy0 + int(330 * s)), "状态实时同步", font=f(27, 400), fill=INK_SECONDARY)
+    d.text((c_inner, cy0 + int(44 * s)), "独立预览窗", font=f(42, 700), fill=INK)
+    d.text((c_inner, cy0 + int(112 * s)), "Preview window", font=f(26, 600), fill=INK_MUTED)
+    d.text((c_inner, cy0 + int(196 * s)), "12", font=f(104, 700), fill=ACCENT)
+    d.text((c_inner, cy0 + int(330 * s)), "传输状态实时同步", font=f(27, 400), fill=INK_SECONDARY)
     close_font = f(28, 700)
-    close_text = "关闭第二窗口"
+    close_text = "关闭预览窗"
     close_w = int(text_width(d, close_text, close_font)) + int(64 * s)
     close_h = int(76 * s)
     close_box = (c_inner, cy1 - close_h - int(40 * s), c_inner + close_w, cy1 - int(40 * s))
@@ -748,7 +783,11 @@ def render_mock_screenshot(w: int, h: int, font_path: Path | None = None) -> Ima
 
 def make_wide_poster(screenshot: Image.Image | None, font_path: Path | None,
                      title_zh: str, title_en: str, subtitle: str,
-                     schematic: bool = False) -> Image.Image:
+                     schematic: bool = False, *,
+                     brand_badge: str = DEFAULT_BRAND_BADGE,
+                     footer: str = DEFAULT_FOOTER,
+                     frame_caption: str = DEFAULT_FRAME_CAPTION,
+                     chips: tuple[str, ...] = DEFAULT_FEATURE_CHIPS) -> Image.Image:
     canvas = gradient_bg((W, H)).convert("RGBA")
     add_glows(canvas)
     d = ImageDraw.Draw(canvas)
@@ -763,7 +802,7 @@ def make_wide_poster(screenshot: Image.Image | None, font_path: Path | None,
     left_x = 150
     # Badge pill. The fill is contrast-checked and automatically darkened so
     # the white label always measures >= 4.5:1 (the measured ratio is logged).
-    badge_text = "PICO SPATIAL COMPOSE · VIBELAB STARTER"
+    badge_text = brand_badge
     bw = text_width(d, badge_text, font_badge) + 64
     badge_fill = contrast_safe_badge_fill(ACCENT, label="top brand badge")
     rounded_pill(d, (left_x, 132, left_x + int(bw), 206), fill=badge_fill, radius=37)
@@ -777,8 +816,7 @@ def make_wide_poster(screenshot: Image.Image | None, font_path: Path | None,
     draw_text_block(d, subtitle, (left_x, 648), font_sub, INK_SECONDARY,
                     max_width=1020, line_gap=14)
 
-    # Feature chips.
-    chips = ["多窗口 Multi-window", "中英双语 ZH/EN", "60dp 热区", "16KB 对齐"]
+    # Feature chips (v1.0 scope; auto-wrapped to as many rows as needed).
     cx = left_x
     cy = 900
     for chip in chips:
@@ -792,7 +830,7 @@ def make_wide_poster(screenshot: Image.Image | None, font_path: Path | None,
         d.text((cx + 28, cy + 16), chip, font=font_chip, fill=INK)
         cx += cw + 24
 
-    d.text((left_x, 1300), "github.com/Boulea7/vibelab-starter  ·  Fork · Build · Ship to Vibe Lab",
+    d.text((left_x, 1300), footer,
            font=font_footer, fill=INK_MUTED)
 
     # Right-side glass frame with screenshot/mock. The frame box is matched to
@@ -806,11 +844,17 @@ def make_wide_poster(screenshot: Image.Image | None, font_path: Path | None,
     decorative_rings(canvas, (1180, 240, 2470, 1140))
     rounded_frame(canvas, shot, frame_box, radius=44)
 
-    # Small floating caption under the frame.
+    # Floating caption pill under the frame: Accent blue (WCAG-safe white text)
+    # with auto width — never a near-black template pill.
     cap_font = load_font(34, 600, font_path)
-    caption_fill = contrast_safe_badge_fill(INK + (235,), label="frame caption pill")
-    rounded_pill(d, (1230, 1110, 1760, 1180), fill=caption_fill, radius=35)
-    d.text((1262, 1126), "主窗口 + 独立第二窗口", font=cap_font, fill=WHITE)
+    cap_w = int(text_width(d, frame_caption, cap_font)) + 64
+    cap_h = 70
+    cap_x0 = 1230
+    cap_y0 = 1110
+    caption_fill = contrast_safe_badge_fill(ACCENT, label="frame caption pill")
+    rounded_pill(d, (cap_x0, cap_y0, cap_x0 + cap_w, cap_y0 + cap_h),
+                 fill=caption_fill, radius=cap_h // 2)
+    d.text((cap_x0 + 32, cap_y0 + 13), frame_caption, font=cap_font, fill=WHITE)
 
     if schematic:
         draw_schematic_badge(canvas, font_path, right=W - 150, top=64)
@@ -900,7 +944,7 @@ def pick_real_screen(screens: dict[str, Path], *preferred: str) -> Path | None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Generate Vibe Lab poster/detail/square JPGs.")
+    parser = argparse.ArgumentParser(description="Generate SpatialFiles poster/detail/square JPGs.")
     default_root = Path(__file__).resolve().parent.parent
     parser.add_argument("--root", type=Path, default=default_root)
     parser.add_argument("--out-dir", type=Path, default=None, help="Output directory (default: <root>/store)")
@@ -910,17 +954,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--title-en", default="SpatialFiles", help="English title")
     parser.add_argument(
         "--subtitle",
-        default="白色液态玻璃空间文件柜：SAF / USB / SMB 来源导航、目录树与网格、"
-        "独立预览窗与五态传输，中英双语、降低透明度、大字号与 60dp 热区。",
+        default="白色液态玻璃空间文件柜：SAF 授权访问本机文件，支持 U 盘与 GazeDrop 直达、"
+        "ZIP / PDF / 图片独立预览窗与五态传输，中英双语、降低透明度、大字号与 60dp 热区。",
     )
-    parser.add_argument("--caption", default="主窗 + 独立预览窗 · 状态实时同步")
-    parser.add_argument("--caption-en", default="W1 cabinet + W2 preview with synced state")
+    parser.add_argument("--caption", default="文件柜主窗 + 独立预览窗 · 传输状态实时可见")
+    parser.add_argument("--caption-en", default="Cabinet window + independent preview window with live transfers")
+    parser.add_argument("--brand-badge", default=DEFAULT_BRAND_BADGE, help="Top brand pill text")
+    parser.add_argument("--repo-url", default=DEFAULT_REPO_URL, help="Public repository URL used in the footer")
+    parser.add_argument("--footer", default=None, help="Footer line (default: derived from --repo-url)")
+    parser.add_argument("--frame-caption", default=DEFAULT_FRAME_CAPTION, help="Caption pill under the hero frame")
     args = parser.parse_args(argv)
 
     root = args.root.resolve()
     out_dir = (args.out_dir or (root / "store")).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     font_path = args.font.resolve() if args.font else None
+    footer = args.footer or footer_from_repo_url(args.repo_url)
 
     screenshot = None
     detail_screenshot = None
@@ -957,13 +1006,16 @@ def main(argv: list[str] | None = None) -> int:
             print("[..] compositing real Compose screens rendered on the JVM (store/screens/real-*.png)")
         else:
             schematic = True
-            print("[WARN] 未找到 store/screens/real-*.png；退回内置 Hello Space 示意画法（当前为示意界面）。")
+            print("[WARN] 未找到 store/screens/real-*.png；退回内置 SpatialFiles 示意画法（当前为示意界面）。")
             print("       生成真实截图：JAVA_HOME=$HOME/.local/share/mise/installs/java/temurin-21 "
                   "ANDROID_HOME=$HOME/Library/Android/sdk ./gradlew :app:recordStoreScreens")
 
     poster = make_wide_poster(
         screenshot, font_path, args.title, args.title_en, args.subtitle,
         schematic=schematic,
+        brand_badge=args.brand_badge,
+        footer=footer,
+        frame_caption=args.frame_caption,
     )
     detail = make_detail(
         detail_screenshot, font_path, args.caption, args.caption_en,

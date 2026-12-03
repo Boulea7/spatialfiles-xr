@@ -20,6 +20,10 @@ androidxTestCore = "1.6.1"
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-annotation = { group = "androidx.annotation", name = "annotation", version.ref = "annotation" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
+# SAF DocumentFile adapter for the real local/USB source layer (SPEC §7 SafSource).
+# 1.0.0 is the stable DocumentFile release; its core dependency resolves to the
+# project's androidx.core 1.13.0 via Gradle conflict resolution (offline cache).
+androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version = "1.0.0" }
 spatial-bom = { group = "com.pico.spatial", name = "bom", version.ref = "spatialBom" }
 spatial-core = { group = "com.pico.spatial.core", name = "core" }
 spatial-foundation = { group = "com.pico.spatial.foundation", name = "foundation" }

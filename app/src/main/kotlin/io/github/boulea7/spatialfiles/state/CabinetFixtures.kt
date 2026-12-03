@@ -60,11 +60,11 @@ object CabinetFixtures {
         val localId = localSourceId()
         val gazeId = gazedropSourceId()
         val usbId = usbSourceId()
-        val smbId = smbSourceId()
         val fs = FixtureFileSystem()
         return listOf(
             SourceRuntime(
-                config = SourceConfig.LocalTree(localTreeUri(), title = "下载"),
+                // 标题用提供方文档名（Download）；UI 映射器对规范 Download 树按 locale 显示「下载 / Downloads」。
+                config = SourceConfig.LocalTree(localTreeUri(), title = "Download"),
                 availability = SourceAvailability.READY,
                 fileCount = fs.allEntries(localId).count { !it.isDirectory },
                 totalBytes = fs.allEntries(localId).filter { !it.isDirectory }.sumOf { it.sizeBytes },
@@ -82,12 +82,8 @@ object CabinetFixtures {
                 fileCount = fs.allEntries(usbId).count { !it.isDirectory },
                 detail = "FAT32",
             ),
-            SourceRuntime(
-                config = SourceConfig.Smb(demoServer()),
-                availability = SourceAvailability.READY,
-                fileCount = fs.allEntries(smbId).count { !it.isDirectory },
-                detail = "nas.demo:445",
-            ),
+            // SMB 演示源已按 docs/SPEC.md §4.2 回退闸门移出 v1.0 默认导航；
+            // SMB 表单 / 核心 / 存储代码保留为 v1.1 预研，保存服务器时仍会动态加入 smb:<id> 源。
         )
     }
 
@@ -108,6 +104,8 @@ object CabinetFixtures {
         kind: SourceKind,
         receivedHoursAgo: Long? = null,
         canWrite: Boolean = true,
+        widthPx: Int = 0,
+        heightPx: Int = 0,
     ): FileEntry {
         val path = if (parent.isEmpty()) name else "$parent/$name"
         return FileEntry(
@@ -122,6 +120,8 @@ object CabinetFixtures {
             canRead = true,
             canWrite = canWrite,
             receivedAtEpochMs = receivedHoursAgo?.let { t(it) },
+            widthPx = widthPx,
+            heightPx = heightPx,
         )
     }
 
@@ -172,8 +172,8 @@ object CabinetFixtures {
         )
     }
 
-    /** 文本预览的演示内容（按文件名给一段原创中文样例）。 */
-    fun sampleText(entry: FileEntry): String {
+    /** 文本预览的演示内容（按文件名给一段原创中文样例；来源标签由 UI 按 locale 映射后传入）。 */
+    fun sampleText(entry: FileEntry, sourceLabel: String): String {
         val title = entry.name
         return buildString {
             appendLine("SpatialFiles 文本预览 · $title")
@@ -190,7 +190,7 @@ object CabinetFixtures {
             appendLine("4. 可点区域不小于 60dp，破坏性操作间隔不小于 24dp。")
             appendLine()
             appendLine("修改时间：${entry.modifiedEpochMs}")
-            appendLine("来源：${entry.sourceKind}")
+            appendLine("来源：$sourceLabel")
         }
     }
 
@@ -361,6 +361,48 @@ class FixtureFileSystem {
         return removed
     }
 
+    /** 按源内相对路径查找条目（复制目标同名判断用）。 */
+    fun findByPath(sourceId: String, path: String): FileEntry? =
+        trees[sourceId]?.firstOrNull { it.path == path }
+
+    /**
+     * 把 [entry]（目录含全部后代）复制到 [targetSourceId] 的 [targetParentPath] 下，
+     * 新根名为 [targetName]；返回新根条目。夹具层的真实字节复制语义由控制器传输协程调用。
+     */
+    fun copyEntry(
+        sourceId: String,
+        entry: FileEntry,
+        targetSourceId: String,
+        targetParentPath: String,
+        targetName: String,
+    ): FileEntry? {
+        val sourceList = trees[sourceId] ?: return null
+        val rootPrefix = entry.path
+        val copies = sourceList
+            .filter { it.id == entry.id || it.path.startsWith("$rootPrefix/") }
+            .sortedBy { e -> e.path.count { it == '/' } }
+        if (copies.isEmpty()) return null
+        val newRootPath = if (targetParentPath.isEmpty()) targetName else "$targetParentPath/$targetName"
+        val targetList = trees.getOrPut(targetSourceId) { mutableListOf() }
+        var seq = 0
+        var newRoot: FileEntry? = null
+        copies.forEach { e ->
+            val relative = if (e.id == entry.id) "" else e.path.substring(rootPrefix.length).trimStart('/')
+            val newPath = if (relative.isEmpty()) newRootPath else "$newRootPath/$relative"
+            seq += 1
+            val copied = e.copy(
+                id = "$targetSourceId::copy-$seq-${newPath.hashCode()}",
+                name = if (relative.isEmpty()) targetName else e.name,
+                path = newPath,
+                sourceKind = sourceKindOf(targetSourceId),
+                modifiedEpochMs = CabinetFixtures.FIXED_NOW_MS,
+            )
+            targetList.add(copied)
+            if (e.id == entry.id) newRoot = copied
+        }
+        return newRoot
+    }
+
     private fun sourceKindOf(sourceId: String): SourceKind = when {
         sourceId.startsWith("gazedrop") -> SourceKind.GAZEDROP
         sourceId.startsWith("usb:") -> SourceKind.USB_VOLUME
@@ -379,7 +421,7 @@ class FixtureFileSystem {
         add(CabinetFixtures.dir(id, "", "归档", 200, k))
         add(CabinetFixtures.dir(id, "", "空文件夹", 100, k))
         add(CabinetFixtures.file(id, "", "空间文件柜-功能清单.pdf", 1_842_000, 5, "application/pdf", k))
-        add(CabinetFixtures.file(id, "", "海报初稿.png", 4_210_000, 9, "image/png", k))
+        add(CabinetFixtures.file(id, "", "海报初稿.png", 4_210_000, 9, "image/png", k, widthPx = 2560, heightPx = 1440))
         add(CabinetFixtures.file(id, "", "会议纪要-1204.txt", 18_420, 26, "text/plain", k))
         add(CabinetFixtures.file(id, "", "演示素材.zip", 128_400_000, 30, "application/zip", k))
         add(CabinetFixtures.file(id, "", "产品演示.mp4", 248_000_000, 70, "video/mp4", k))
@@ -396,10 +438,10 @@ class FixtureFileSystem {
         add(CabinetFixtures.file(id, "毕设资料/数据", "样本数据.csv", 1_200_000, 12, "text/csv", k))
         add(CabinetFixtures.file(id, "毕设资料/数据", "统计结果.json", 86_000, 14, "application/json", k))
 
-        add(CabinetFixtures.file(id, "项目截图", "架构图.png", 3_100_000, 8, "image/png", k))
-        add(CabinetFixtures.file(id, "项目截图", "流程图.png", 2_800_000, 9, "image/png", k))
-        add(CabinetFixtures.file(id, "项目截图", "界面稿-01.jpg", 1_900_000, 11, "image/jpeg", k))
-        add(CabinetFixtures.file(id, "项目截图", "界面稿-02.jpg", 2_100_000, 11, "image/jpeg", k))
+        add(CabinetFixtures.file(id, "项目截图", "架构图.png", 3_100_000, 8, "image/png", k, widthPx = 1920, heightPx = 1080))
+        add(CabinetFixtures.file(id, "项目截图", "流程图.png", 2_800_000, 9, "image/png", k, widthPx = 1920, heightPx = 1080))
+        add(CabinetFixtures.file(id, "项目截图", "界面稿-01.jpg", 1_900_000, 11, "image/jpeg", k, widthPx = 1440, heightPx = 2560))
+        add(CabinetFixtures.file(id, "项目截图", "界面稿-02.jpg", 2_100_000, 11, "image/jpeg", k, widthPx = 1440, heightPx = 2560))
 
         add(CabinetFixtures.file(id, "归档", "资料打包.zip", 46_000_000, 190, "application/zip", k))
         add(CabinetFixtures.file(id, "归档", "说明.txt", 1_200, 190, "text/plain", k))
@@ -409,10 +451,10 @@ class FixtureFileSystem {
 
     private fun gazeEntries(id: String): List<FileEntry> = buildList {
         val k = SourceKind.GAZEDROP
-        add(CabinetFixtures.file(id, "", "GazeDrop-照片-001.jpg", 5_600_000, 1, "image/jpeg", k, receivedHoursAgo = 3))
+        add(CabinetFixtures.file(id, "", "GazeDrop-照片-001.jpg", 5_600_000, 1, "image/jpeg", k, receivedHoursAgo = 3, widthPx = 4032, heightPx = 3024))
         add(CabinetFixtures.file(id, "", "GazeDrop-文档.pdf", 1_200_000, 1, "application/pdf", k, receivedHoursAgo = 3))
         add(CabinetFixtures.file(id, "", "GazeDrop-资料.zip", 24_000_000, 2, "application/zip", k, receivedHoursAgo = 5))
-        add(CabinetFixtures.file(id, "", "GazeDrop-截图.png", 2_400_000, 3, "image/png", k, receivedHoursAgo = 8))
+        add(CabinetFixtures.file(id, "", "GazeDrop-截图.png", 2_400_000, 3, "image/png", k, receivedHoursAgo = 8, widthPx = 2560, heightPx = 1440))
         add(CabinetFixtures.file(id, "", "GazeDrop-笔记.txt", 4_000, 5, "text/plain", k, receivedHoursAgo = 20))
     }
 
@@ -425,7 +467,7 @@ class FixtureFileSystem {
         add(CabinetFixtures.file(id, "旅行照片", "IMG_0002.jpg", 4_500_000, 400, "image/jpeg", k))
         add(CabinetFixtures.file(id, "旅行照片", "IMG_0003.jpg", 3_900_000, 399, "image/jpeg", k))
         add(CabinetFixtures.file(id, "旅行照片", "IMG_0004.png", 5_100_000, 398, "image/png", k))
-        add(CabinetFixtures.file(id, "安装包", "spatialfiles-0.1.0-debug.apk", 31_457_280, 26,
+        add(CabinetFixtures.file(id, "安装包", "spatialfiles-1.0.0-debug.apk", 31_457_280, 26,
             "application/vnd.android.package-archive", k))
         add(CabinetFixtures.file(id, "安装包", "使用说明.pdf", 640_000, 26, "application/pdf", k))
         add(CabinetFixtures.file(id, "", "备份.zip", 96_000_000, 250, "application/zip", k))

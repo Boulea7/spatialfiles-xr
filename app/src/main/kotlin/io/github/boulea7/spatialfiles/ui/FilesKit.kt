@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,10 +44,13 @@ import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.icons.PicoIcons
 import com.pico.spatial.ui.design.icons.outlined.*
 import com.pico.spatial.ui.design.icons.filled.*
+import com.pico.spatial.ui.foundation.hover.spatialHoverEffect
 import io.github.boulea7.spatialfiles.core.model.AppLocale
 import io.github.boulea7.spatialfiles.core.model.FileEntry
 import io.github.boulea7.spatialfiles.core.preview.PreviewKind
 import io.github.boulea7.spatialfiles.core.preview.TypeRouter
+import io.github.boulea7.spatialfiles.i18n.FilesCopy
+import io.github.boulea7.spatialfiles.i18n.FilesI18n
 import io.github.boulea7.spatialfiles.icons.FilesIcons
 import io.github.boulea7.spatialfiles.platform.LaunchActivity
 import io.github.boulea7.spatialfiles.state.FileCabinetController
@@ -58,7 +62,18 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** 三档字号通过 LocalDensity.fontScale 全局放大所有 sp（SPEC §9：1.0/1.15/1.3）。 */
+/**
+ * 「降低透明度」开关的全局传递：所有玻璃表面默认读取本 Local，确保开关贯穿
+ * FilesSegmented / FilesSwitchRow / 对话框 / Toast / 各卡片（评审 Settings #3）。
+ * 测试宿主未提供时默认 false（玻璃分支）。
+ */
+val LocalOpaqueSurfaces = staticCompositionLocalOf { false }
+
+/** 当前语言的完整双语文案表（由 [FilesTextDensity] 按控制器 locale 提供）；
+ *  通用覆盖层的无障碍标签等默认从这里取，避免硬编码英文（评审 FilesKit #19/#20）。 */
+val LocalFilesCopy = staticCompositionLocalOf<FilesCopy> { FilesI18n.ZH_CN }
+
+/** 三档字号通过 LocalDensity.fontScale 全局放大所有 sp（SPEC §9：1.0/1.15/1.3）；同时注入实底开关与文案表。 */
 @Composable
 fun FilesTextDensity(controller: FileCabinetController, content: @Composable () -> Unit) {
     CompositionLocalProvider(
@@ -66,6 +81,8 @@ fun FilesTextDensity(controller: FileCabinetController, content: @Composable () 
             density = LocalDensity.current.density,
             fontScale = controller.fontScaleFactor,
         ),
+        LocalOpaqueSurfaces provides controller.opaqueSurfaces,
+        LocalFilesCopy provides controller.copy,
     ) {
         content()
     }
@@ -82,7 +99,7 @@ private fun toneColors(tone: FilesTone): Pair<Color, Color> = when (tone) {
     FilesTone.GHOST -> Color.Transparent to SpatialTokens.TextPrimary
 }
 
-/** 主题主按钮：≥60dp 热区、同心 16dp 圆角、令牌配色，可选前置线性图标。 */
+/** 主题主按钮：≥60dp 热区、同心 16dp 圆角、令牌配色，可选前置线性图标或自定义前置内容（如 busy spinner）。 */
 @Composable
 fun FilesButton(
     text: String,
@@ -91,6 +108,7 @@ fun FilesButton(
     tone: FilesTone = FilesTone.PRIMARY,
     enabled: Boolean = true,
     leadingIcon: ImageVector? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
     contentDescription: String? = null,
 ) {
     val (container, ink) = toneColors(tone)
@@ -111,8 +129,9 @@ fun FilesButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
         ) {
-            if (leadingIcon != null) {
-                Icon(
+            when {
+                leadingContent != null -> leadingContent()
+                leadingIcon != null -> Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
                     tint = ink,
@@ -169,13 +188,16 @@ fun FilesSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    opaque: Boolean? = null,
 ) {
+    val opaqueEnabled = opaque ?: LocalOpaqueSurfaces.current
     Row(
         modifier = modifier
             .fillMaxWidth()
             .spatialGlassSurface(
                 shape = RoundedCornerShape(SpatialTokens.RadiusPanel),
                 fill = SpatialTokens.GlassCard,
+                opaque = opaqueEnabled,
             )
             .padding(SpatialTokens.CardPadding)
             .semantics { contentDescription = title },
@@ -229,7 +251,9 @@ fun <T> FilesSegmented(
     label: (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    opaque: Boolean? = null,
 ) {
+    val opaqueEnabled = opaque ?: LocalOpaqueSurfaces.current
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space4),
@@ -243,7 +267,9 @@ fun <T> FilesSegmented(
                     .spatialGlassSurface(
                         shape = RoundedCornerShape(SpatialTokens.RadiusControl),
                         fill = if (isSelected) SpatialTokens.AccentSurface else SpatialTokens.GlassCard,
+                        opaque = opaqueEnabled,
                     )
+                    .spatialHoverEffect()
                     .clickable(
                         role = androidx.compose.ui.semantics.Role.Button,
                         onClickLabel = label(option),
@@ -456,9 +482,14 @@ fun ModalGlassDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     dismissOnScrim: Boolean = true,
+    /** 关闭按钮的本地化无障碍描述；null 时取 [LocalFilesCopy].close。 */
+    closeContentDescription: String? = null,
+    opaque: Boolean? = null,
     content: @Composable ColumnScope.() -> Unit,
     actions: @Composable RowScope.() -> Unit,
 ) {
+    val opaqueEnabled = opaque ?: LocalOpaqueSurfaces.current
+    val closeLabel = closeContentDescription ?: LocalFilesCopy.current.close
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -477,6 +508,7 @@ fun ModalGlassDialog(
                 .spatialGlassSurface(
                     shape = RoundedCornerShape(SpatialTokens.RadiusModal),
                     fill = SpatialTokens.GlassWindowStrong,
+                    opaque = opaqueEnabled,
                 )
                 .padding(SpatialTokens.SectionGap),
             verticalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
@@ -491,7 +523,7 @@ fun ModalGlassDialog(
                 )
                 FilesIconButton(
                     icon = FilesIcons.Close,
-                    contentDescription = "close",
+                    contentDescription = closeLabel,
                     onClick = onDismiss,
                     iconSize = 20,
                 )
@@ -514,12 +546,17 @@ fun FilesToast(
     message: String,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    dismissContentDescription: String? = null,
+    opaque: Boolean? = null,
 ) {
+    val opaqueEnabled = opaque ?: LocalOpaqueSurfaces.current
+    val dismissLabel = dismissContentDescription ?: LocalFilesCopy.current.toastDismiss
     Row(
         modifier = modifier
             .spatialGlassSurface(
                 shape = RoundedCornerShape(SpatialTokens.RadiusPill),
                 fill = SpatialTokens.GlassPill,
+                opaque = opaqueEnabled,
             )
             .padding(start = SpatialTokens.Space5, end = SpatialTokens.Space2, top = SpatialTokens.Space2, bottom = SpatialTokens.Space2),
         verticalAlignment = Alignment.CenterVertically,
@@ -534,7 +571,7 @@ fun FilesToast(
         )
         FilesIconButton(
             icon = FilesIcons.Close,
-            contentDescription = "dismiss",
+            contentDescription = dismissLabel,
             onClick = onDismiss,
             iconSize = 18,
         )

@@ -16,7 +16,10 @@ import io.github.boulea7.spatialfiles.state.FileCabinetController
 import io.github.boulea7.spatialfiles.state.NoopFilesActions
 import io.github.boulea7.spatialfiles.ui.CabinetScreen
 import io.github.boulea7.spatialfiles.ui.FilesTextDensity
+import io.github.boulea7.spatialfiles.ui.FormCard
 import io.github.boulea7.spatialfiles.ui.PreviewWindowContent
+import io.github.boulea7.spatialfiles.ui.SavedServersCard
+import io.github.boulea7.spatialfiles.ui.SettingsScreen
 import io.github.boulea7.spatialfiles.ui.StageAndResult
 import io.github.boulea7.spatialfiles.ui.TransferCard
 import io.github.boulea7.spatialfiles.tokens.SpatialTokens
@@ -35,22 +38,28 @@ import java.io.FileInputStream
  * NATIVE graphics + Roborazzi) into `store/screens/real-*.png`:
  *
  * W1 main window (1120x680dp, xhdpi -> 2240x1360px):
- *   real-cabinet-zh.png            source rail + file grid, Chinese default
- *   real-cabinet-en.png            same cabinet in English
+ *   real-cabinet-zh.png            source rail (localized names) + file grid, Chinese default
+ *   real-cabinet-en.png            same cabinet in English (source names localized)
  *   real-cabinet-list-zh.png       list view with meta lines
  *   real-cabinet-opaque-large-zh.png  reduce-transparency solid + large type
  *   real-first-run-zh.png          first-run SAF authorization guide (no source selected)
  *   real-empty-zh.png              empty folder state
  *   real-error-zh.png              browse load error state
- *   real-smb-form-zh.png           Chinese SMB form (filled demo values)
+ *   real-info-dialog-zh.png        file info dialog with localized source/type labels
+ *   real-settings-zh.png / -en.png settings scrolled to feedback + about sections
+ *   real-settings-display-zh.png settings scrolled to the display/a11y section
+ *                                (reduce transparency / font size / reduce motion)
+ *   real-settings-opaque-zh.png    settings with reduce-transparency solid surfaces
+ *   real-smb-form-zh.png           SMB form card focus: every field incl. password + CTA row
+ *   real-smb-form-opaque-zh.png    SMB form with opaque surfaces
  *   real-smb-fullwidth-zh.png      full-width period inline validation + replace
- *   real-smb-advice-zh.png         TCP timeout Chinese actionable advice card (focused)
- *   real-settings-zh.png           settings (language / a11y / feedback / about)
- *   real-settings-en.png           settings in English
+ *   real-smb-advice-zh.png         TCP timeout Chinese actionable advice (code collapsed)
+ *   real-smb-saved-zh.png          saved server card with connect/edit/delete
  * W2 independent preview/transfer window (920x780dp -> 1840x1560px):
- *   real-preview-image-zh.png      image stage + transfer list
+ *   real-preview-image-zh.png      image stage (natural meta, transform on image layer) + transfers
+ *   real-preview-image-opaque-zh.png  image stage with opaque glass surfaces
  *   real-preview-pdf-zh.png         PDF page mock + page controls + transfers
- *   real-preview-zip-zh.png        real ZipTreeBuilder hierarchy + transfers
+ *   real-preview-zip-zh.png        real ZipTreeBuilder hierarchy + entry actions + transfers
  *   real-transfers-zh.png          full five-state transfer list (focused card)
  *
  * Spatial hosts (DefaultWindowContainer / WindowContainer / navigator / haptic /
@@ -114,21 +123,93 @@ class StoreScreenScreenshotTest {
 
     @Test
     @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
+    fun realInfoDialogChinese() {
+        captureMain("real-info-dialog-zh.png", StoreScreenFixtures.infoDialog())
+    }
+
+    @Test
+    @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
+    fun realSettingsChinese() {
+        // 滚动到显示「减弱动效 / 触觉 / 音效 / 关于 / 隐私」的下半区（评审截图覆盖 #9）。
+        captureSettings("real-settings-zh.png", StoreScreenFixtures.settings(), scrollPx = SETTINGS_BOTTOM_SCROLL_PX)
+    }
+
+    @Test
+    @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
+    fun realSettingsEnglish() {
+        captureSettings(
+            "real-settings-en.png",
+            StoreScreenFixtures.settings(locale = StoreScreenFixtures.Locale.EN),
+            scrollPx = SETTINGS_BOTTOM_SCROLL_PX_EN,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
+    fun realSettingsDisplayChinese() {
+        // 显示与无障碍整段：降低透明度 / 字号三档 / 减弱动效（评审 #3 的 reduceMotion 入口）。
+        captureSettings(
+            "real-settings-display-zh.png",
+            StoreScreenFixtures.settings(),
+            scrollPx = SETTINGS_DISPLAY_SCROLL_PX,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
+    fun realSettingsOpaqueChinese() {
+        captureSettings(
+            "real-settings-opaque-zh.png",
+            StoreScreenFixtures.settings(opaque = true),
+            scrollPx = 0,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
     fun realSmbFormChinese() {
-        captureMain("real-smb-form-zh.png", StoreScreenFixtures.smbFormFilled())
+        // 专用 FormCard 焦点捕获：密码字段与「测试连接 / 保存服务器」按钮行完整入镜。
+        val controller = StoreScreenFixtures.smbFormFilled()
+        captureStorePng(
+            fileName = "real-smb-form-zh.png",
+            expectedWidthPx = StoreScreenFixtures.MAIN_WIDTH_PX,
+            expectedHeightPx = StoreScreenFixtures.MAIN_HEIGHT_PX,
+        ) {
+            SmbFormCardHost(controller)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
+    fun realSmbFormOpaqueChinese() {
+        val controller = StoreScreenFixtures.smbFormFilled(opaque = true)
+        captureStorePng(
+            fileName = "real-smb-form-opaque-zh.png",
+            expectedWidthPx = StoreScreenFixtures.MAIN_WIDTH_PX,
+            expectedHeightPx = StoreScreenFixtures.MAIN_HEIGHT_PX,
+        ) {
+            SmbFormCardHost(controller)
+        }
     }
 
     @Test
     @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
     fun realSmbFullWidthChinese() {
-        captureMain("real-smb-fullwidth-zh.png", StoreScreenFixtures.smbFullWidth())
+        val controller = StoreScreenFixtures.smbFullWidth()
+        captureStorePng(
+            fileName = "real-smb-fullwidth-zh.png",
+            expectedWidthPx = StoreScreenFixtures.MAIN_WIDTH_PX,
+            expectedHeightPx = StoreScreenFixtures.MAIN_HEIGHT_PX,
+        ) {
+            SmbFormCardHost(controller)
+        }
     }
 
     @Test
     @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
     fun realSmbAdviceChinese() {
         // 建议卡位于长表单下方；这里以真实 StageAndResult 卡片为焦点渲染，
-        // 保证四类中文建议（标题/错误码/编号步骤/重试与 NetSight）完整入镜。
+        // 保证四类中文建议（标题/编号步骤/诊断详情/重试与 NetSight）完整入镜，裸错误码默认收起。
         val controller = StoreScreenFixtures.smbAdvice()
         captureStorePng(
             fileName = "real-smb-advice-zh.png",
@@ -141,20 +222,30 @@ class StoreScreenScreenshotTest {
 
     @Test
     @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
-    fun realSettingsChinese() {
-        captureMain("real-settings-zh.png", StoreScreenFixtures.settings())
-    }
-
-    @Test
-    @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
-    fun realSettingsEnglish() {
-        captureMain("real-settings-en.png", StoreScreenFixtures.settings(locale = StoreScreenFixtures.Locale.EN))
+    fun realSmbSavedChinese() {
+        val controller = StoreScreenFixtures.smbSaved()
+        captureStorePng(
+            fileName = "real-smb-saved-zh.png",
+            expectedWidthPx = StoreScreenFixtures.MAIN_WIDTH_PX,
+            expectedHeightPx = StoreScreenFixtures.MAIN_HEIGHT_PX,
+        ) {
+            SmbSavedFocusHost(controller)
+        }
     }
 
     @Test
     @Config(qualifiers = StoreScreenFixtures.W2_QUALIFIERS, application = Application::class)
     fun realPreviewImageChinese() {
         captureW2("real-preview-image-zh.png", StoreScreenFixtures.preview(StoreScreenFixtures.PreviewKindSample.IMAGE))
+    }
+
+    @Test
+    @Config(qualifiers = StoreScreenFixtures.W2_QUALIFIERS, application = Application::class)
+    fun realPreviewImageOpaqueChinese() {
+        val controller = StoreScreenFixtures.preview(StoreScreenFixtures.PreviewKindSample.IMAGE).apply {
+            setReduceTransparency(true)
+        }
+        captureW2("real-preview-image-opaque-zh.png", controller)
     }
 
     @Test
@@ -183,7 +274,7 @@ class StoreScreenScreenshotTest {
         }
     }
 
-    private fun captureMain(fileName: String, controller: io.github.boulea7.spatialfiles.state.FileCabinetController) {
+    private fun captureMain(fileName: String, controller: FileCabinetController) {
         captureStorePng(
             fileName = fileName,
             expectedWidthPx = StoreScreenFixtures.MAIN_WIDTH_PX,
@@ -193,7 +284,17 @@ class StoreScreenScreenshotTest {
         }
     }
 
-    private fun captureW2(fileName: String, controller: io.github.boulea7.spatialfiles.state.FileCabinetController) {
+    private fun captureSettings(fileName: String, controller: FileCabinetController, scrollPx: Int) {
+        captureStorePng(
+            fileName = fileName,
+            expectedWidthPx = StoreScreenFixtures.MAIN_WIDTH_PX,
+            expectedHeightPx = StoreScreenFixtures.MAIN_HEIGHT_PX,
+        ) {
+            SettingsHost(controller, scrollPx)
+        }
+    }
+
+    private fun captureW2(fileName: String, controller: FileCabinetController) {
         captureStorePng(
             fileName = fileName,
             expectedWidthPx = StoreScreenFixtures.W2_WIDTH_PX,
@@ -204,7 +305,7 @@ class StoreScreenScreenshotTest {
     }
 
     @Composable
-    private fun MainHost(controller: io.github.boulea7.spatialfiles.state.FileCabinetController) {
+    private fun MainHost(controller: FileCabinetController) {
         FilesTextDensity(controller) {
             Box(modifier = Modifier.fillMaxSize().background(CaptureBackdrop)) {
                 CabinetScreen(controller = controller, actions = NoopFilesActions)
@@ -213,7 +314,18 @@ class StoreScreenScreenshotTest {
     }
 
     @Composable
-    private fun W2Host(controller: io.github.boulea7.spatialfiles.state.FileCabinetController) {
+    private fun SettingsHost(controller: FileCabinetController, scrollPx: Int) {
+        FilesTextDensity(controller) {
+            Box(modifier = Modifier.fillMaxSize().background(CaptureBackdrop)) {
+                GlassWindowFrame(controller) {
+                    SettingsScreen(controller = controller, actions = NoopFilesActions, initialScroll = scrollPx)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun W2Host(controller: FileCabinetController) {
         FilesTextDensity(controller) {
             Box(modifier = Modifier.fillMaxSize().background(CaptureBackdrop)) {
                 PreviewWindowContent(controller = controller, actions = NoopFilesActions, onClose = { })
@@ -225,21 +337,38 @@ class StoreScreenScreenshotTest {
     private fun AdviceFocusHost(controller: FileCabinetController) {
         FilesTextDensity(controller) {
             Box(modifier = Modifier.fillMaxSize().background(CaptureBackdrop)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp)
-                        .spatialGlassSurface(
-                            shape = RoundedCornerShape(SpatialTokens.RadiusWindow),
-                            fill = SpatialTokens.GlassWindow,
-                        )
-                        .padding(24.dp),
-                ) {
+                GlassWindowFrame(controller) {
                     StageAndResult(
                         controller = controller,
                         actions = NoopFilesActions,
                         core = CoreI18n.forLocale(controller.locale),
                     )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun SmbFormCardHost(controller: FileCabinetController) {
+        FilesTextDensity(controller) {
+            Box(modifier = Modifier.fillMaxSize().background(CaptureBackdrop)) {
+                GlassWindowFrame(controller) {
+                    FormCard(
+                        controller = controller,
+                        actions = NoopFilesActions,
+                        core = CoreI18n.forLocale(controller.locale),
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun SmbSavedFocusHost(controller: FileCabinetController) {
+        FilesTextDensity(controller) {
+            Box(modifier = Modifier.fillMaxSize().background(CaptureBackdrop)) {
+                GlassWindowFrame(controller) {
+                    SavedServersCard(controller = controller, actions = NoopFilesActions)
                 }
             }
         }
@@ -260,6 +389,24 @@ class StoreScreenScreenshotTest {
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+        }
+    }
+
+    /** 复刻 CabinetScreen / SmbFormScreen 外层的双层 24dp 玻璃窗口框，保证焦点卡与真实路由同尺寸。 */
+    @Composable
+    private fun GlassWindowFrame(controller: FileCabinetController, content: @Composable () -> Unit) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp)
+                .spatialGlassSurface(
+                    shape = RoundedCornerShape(SpatialTokens.RadiusWindow),
+                    fill = SpatialTokens.GlassWindow,
+                    opaque = controller.opaqueSurfaces,
+                )
+                .padding(24.dp),
+        ) {
+            content()
         }
     }
 
@@ -306,5 +453,13 @@ class StoreScreenScreenshotTest {
     private companion object {
         // Cool near-white window-material backdrop matching the white liquid-glass family.
         val CaptureBackdrop = Color(0xFFE9F0FF)
+
+        // xhdpi (density 2.0): ~800dp / ~860dp initial scroll in pixels for the settings
+        // bottom sections (reduce motion / haptics / sound / about / privacy). Tuned against
+        // the rendered PNGs after :app:recordStoreScreens.
+        const val SETTINGS_BOTTOM_SCROLL_PX: Int = 1600
+        const val SETTINGS_BOTTOM_SCROLL_PX_EN: Int = 1720
+        // 显示与无障碍卡片顶部约在内容 y≈726px（xhdpi）；留 26px 上边距。
+        const val SETTINGS_DISPLAY_SCROLL_PX: Int = 700
     }
 }

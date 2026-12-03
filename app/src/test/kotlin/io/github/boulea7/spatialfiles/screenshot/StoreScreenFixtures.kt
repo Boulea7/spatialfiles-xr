@@ -56,9 +56,10 @@ object StoreScreenFixtures {
         seedTransfers()
     }
 
-    fun smbFormFilled(locale: Locale = Locale.ZH_CN): FileCabinetController =
+    fun smbFormFilled(locale: Locale = Locale.ZH_CN, opaque: Boolean = false): FileCabinetController =
         FileCabinetController().apply {
             if (locale == Locale.EN) setLocale(AppLocale.EN)
+            if (opaque) setReduceTransparency(true)
             openRoute(io.github.boulea7.spatialfiles.state.CabinetRoute.SMB_FORM)
             updateSmbForm {
                 it.copy(
@@ -75,6 +76,26 @@ object StoreScreenFixtures {
         openRoute(io.github.boulea7.spatialfiles.state.CabinetRoute.SMB_FORM)
         updateSmbForm { it.copy(host = "nas。demo", share = "公共") }
         showSmbValidation()
+    }
+
+    /** SMB 已保存服务器卡焦点画面（默认夹具含一台 demo NAS；再经公开 API 加第二台）。 */
+    fun smbSaved(): FileCabinetController = FileCabinetController().apply {
+        updateSmbForm {
+            it.copy(
+                host = "nas-office.demo",
+                portText = "445",
+                share = "media",
+                username = "alice",
+                remark = "办公室 NAS",
+            )
+        }
+        saveSmbServer()
+    }
+
+    /** 信息弹窗焦点状态：W1 柜体 + 打开的文件信息对话框（枚举已本地化）。 */
+    fun infoDialog(locale: Locale = Locale.ZH_CN): FileCabinetController = cabinet(locale = locale).apply {
+        val pdf = entries.first { it.name == "空间文件柜-功能清单.pdf" }
+        requestInfo(pdf)
     }
 
     fun smbAdvice(error: SmbConnectError = SmbConnectError.TCP_UNREACHABLE_OR_TIMEOUT): FileCabinetController =

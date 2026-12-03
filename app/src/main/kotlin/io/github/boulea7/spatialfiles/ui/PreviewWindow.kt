@@ -2,6 +2,7 @@ package io.github.boulea7.spatialfiles.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pico.spatial.ui.design.Icon
@@ -51,18 +53,21 @@ import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.icons.PicoIcons
 import com.pico.spatial.ui.design.icons.outlined.*
 import com.pico.spatial.ui.design.icons.filled.*
+import com.pico.spatial.ui.foundation.hover.spatialHoverEffect
 import io.github.boulea7.spatialfiles.core.i18n.CoreCopy
 import io.github.boulea7.spatialfiles.core.i18n.CoreI18n
 import io.github.boulea7.spatialfiles.core.model.FileEntry
 import io.github.boulea7.spatialfiles.core.model.TransferDirection
 import io.github.boulea7.spatialfiles.core.model.TransferState
 import io.github.boulea7.spatialfiles.core.model.TransferTask
+import io.github.boulea7.spatialfiles.core.path.PathUtils
 import io.github.boulea7.spatialfiles.core.preview.PreviewKind
 import io.github.boulea7.spatialfiles.core.stats.ByteFormat
 import io.github.boulea7.spatialfiles.core.zip.ZipTreeNode
 import io.github.boulea7.spatialfiles.icons.FilesIcons
 import io.github.boulea7.spatialfiles.state.FileCabinetController
 import io.github.boulea7.spatialfiles.state.FilesActions
+import io.github.boulea7.spatialfiles.state.SourceTitles
 import io.github.boulea7.spatialfiles.tokens.SpatialTokens
 import io.github.boulea7.spatialfiles.tokens.spatialGlassSurface
 
@@ -180,8 +185,10 @@ private fun ImageStage(
     session: io.github.boulea7.spatialfiles.state.PreviewSession,
     modifier: Modifier = Modifier,
 ) {
+    val copy = controller.copy
     val focusRequester = remember { FocusRequester() }
-    var pan by remember(session.entry.id) { mutableStateOf(Offset.Zero) }
+    // 手势帮助条默认收起：不常驻舞台、不进入商店主图；由舞台右上角帮助按钮打开。
+    var showGestureHelp by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     Box(
         modifier = modifier
@@ -198,7 +205,7 @@ private fun ImageStage(
                 when (event.key) {
                     Key.Plus, Key.Equals -> { controller.zoomImageBy(1.15f); true }
                     Key.Minus -> { controller.zoomImageBy(1f / 1.15f); true }
-                    Key.Zero -> { controller.resetImageView(); pan = Offset.Zero; true }
+                    Key.Zero -> { controller.resetImageView(); true }
                     Key.DirectionLeft -> { controller.previewStep(-1); true }
                     Key.DirectionRight -> { controller.previewStep(1); true }
                     else -> false
@@ -207,33 +214,33 @@ private fun ImageStage(
             .pointerInput(session.entry.id) {
                 detectTransformGestures { _, panChange, zoomChange, _ ->
                     controller.zoomImageBy(zoomChange)
-                    pan += panChange
+                    controller.panImageBy(panChange.x, panChange.y)
                 }
             }
             .pointerInput(session.entry.id) {
-                detectTapGestures(onDoubleTap = {
-                    controller.resetImageView()
-                    pan = Offset.Zero
-                })
+                detectTapGestures(onDoubleTap = { controller.resetImageView() })
             },
         contentAlignment = Alignment.Center,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
-            modifier = Modifier.graphicsLayer(
-                scaleX = controller.imageZoom,
-                scaleY = controller.imageZoom,
-                rotationZ = controller.imageRotationDegrees.toFloat(),
-                translationX = pan.x,
-                translationY = pan.y,
-            ),
         ) {
+            // 变换只作用于图片内容层（当前为类型大图标；真实位图接入后替换为 ImageDecoder 采样图），
+            // 文件名与元信息行固定，不随捏合缩放 / 旋转 / 平移（评审 PreviewWindow #4）。
             Icon(
                 PicoIcons.Outlined.Picture,
                 contentDescription = null,
                 tint = SpatialTokens.TileVioletInk,
-                modifier = Modifier.size(120.dp),
+                modifier = Modifier
+                    .size(120.dp)
+                    .graphicsLayer(
+                        scaleX = controller.imageZoom,
+                        scaleY = controller.imageZoom,
+                        rotationZ = controller.imageRotationDegrees.toFloat(),
+                        translationX = controller.imagePanX,
+                        translationY = controller.imagePanY,
+                    ),
             )
             Text(
                 session.entry.name,
@@ -242,13 +249,64 @@ private fun ImageStage(
                 color = SpatialTokens.TextPrimary,
             )
             Text(
-                "${ByteFormat.humanize(session.entry.sizeBytes)} · ${controller.copy.previewImageHint}",
+                imageMetaLine(session.entry),
                 fontSize = SpatialTokens.MetaSize,
                 fontWeight = SpatialTokens.RegularWeight,
                 color = SpatialTokens.TextSecondary,
             )
         }
+
+        // 手势帮助开关（舞台右上角，≥60dp 热区）。
+        FilesIconButton(
+            icon = FilesIcons.Help,
+            contentDescription = copy.imageGestureHelp,
+            onClick = { showGestureHelp = !showGestureHelp },
+            modifier = Modifier.align(Alignment.TopEnd).padding(SpatialTokens.Space2),
+            iconSize = 24,
+            tone = FilesTone.SECONDARY,
+        )
+
+        // 可关闭的轻量手势引导条：仅在用户打开帮助时出现。
+        if (showGestureHelp) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(0.92f)
+                    .padding(SpatialTokens.Space3)
+                    .spatialGlassSurface(
+                        shape = RoundedCornerShape(SpatialTokens.RadiusPill),
+                        fill = SpatialTokens.GlassPill,
+                        opaque = controller.opaqueSurfaces,
+                    )
+                    .padding(start = SpatialTokens.Space4, end = SpatialTokens.Space2, top = SpatialTokens.Space2, bottom = SpatialTokens.Space2),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
+            ) {
+                Text(
+                    copy.previewImageHint,
+                    modifier = Modifier.weight(1f),
+                    fontSize = SpatialTokens.CaptionSize,
+                    fontWeight = SpatialTokens.RegularWeight,
+                    color = SpatialTokens.TextPrimary,
+                )
+                FilesIconButton(
+                    icon = FilesIcons.Close,
+                    contentDescription = copy.close,
+                    onClick = { showGestureHelp = false },
+                    iconSize = 18,
+                )
+            }
+        }
     }
+}
+
+/** 图片舞台自然元信息：大小 · 格式 · 像素尺寸（如「4.0 MB · PNG · 2560×1440」）。 */
+private fun imageMetaLine(entry: FileEntry): String {
+    val parts = mutableListOf(ByteFormat.humanize(entry.sizeBytes))
+    val format = PathUtils.extensionOf(entry.name).uppercase().take(5)
+    if (format.isNotBlank()) parts += format
+    if (entry.hasDimensions) parts += "${entry.widthPx}×${entry.heightPx}"
+    return parts.joinToString(" · ")
 }
 
 @Composable
@@ -302,7 +360,11 @@ private fun ZipStage(controller: FileCabinetController, actions: FilesActions, m
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(SpatialTokens.RadiusPanel))
-            .spatialGlassSurface(shape = RoundedCornerShape(SpatialTokens.RadiusPanel), fill = SpatialTokens.GlassCard)
+            .spatialGlassSurface(
+                shape = RoundedCornerShape(SpatialTokens.RadiusPanel),
+                fill = SpatialTokens.GlassCard,
+                opaque = controller.opaqueSurfaces,
+            )
             .padding(SpatialTokens.CardPadding),
         verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space3),
     ) {
@@ -335,53 +397,105 @@ private fun ZipStage(controller: FileCabinetController, actions: FilesActions, m
             Text(zipFallbackText(controller), fontSize = SpatialTokens.BodySmSize, color = SpatialTokens.TextMuted)
         } else {
             Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                ZipNodeRow(result.root, depth = 0, controller = controller)
+                ZipNodeRow(result.root, depth = 0, controller = controller, actions = actions)
             }
         }
     }
 }
 
 @Composable
-private fun ZipNodeRow(node: ZipTreeNode, depth: Int, controller: FileCabinetController) {
+private fun ZipNodeRow(
+    node: ZipTreeNode,
+    depth: Int,
+    controller: FileCabinetController,
+    actions: FilesActions,
+) {
     if (node.name.isEmpty()) {
-        node.children.forEach { child -> ZipNodeRow(child, depth, controller) }
+        node.children.forEach { child -> ZipNodeRow(child, depth, controller, actions) }
         return
     }
     val expanded = node.path in controller.zipExpanded
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .padding(start = (depth * 18).dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
-    ) {
-        if (node.isDirectory) {
-            FilesIconButton(
-                icon = if (expanded) FilesIcons.ChevronDown else FilesIcons.ChevronRight,
-                contentDescription = node.name,
-                onClick = { controller.toggleZipNode(node.path) },
-                iconSize = 20,
-            )
+    if (node.isDirectory) {
+        // 目录整行可点切换展开 / 折叠；chevron 只是行内指示，不再是唯一热区（评审 ZIP #8）。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = SpatialTokens.HitMin)
+                .padding(start = (depth * 18).dp)
+                .clip(RoundedCornerShape(SpatialTokens.RadiusControl))
+                .spatialHoverEffect()
+                .clickable(role = Role.Button, onClickLabel = node.name) {
+                    actions.select()
+                    controller.toggleZipNode(node.path)
+                }
+                .padding(end = SpatialTokens.Space2),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
+        ) {
+            Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                Icon(
+                    if (expanded) FilesIcons.ChevronDown else FilesIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = SpatialTokens.TextMuted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             Icon(PicoIcons.Outlined.Folder, contentDescription = null, tint = SpatialTokens.TileBlueInk, modifier = Modifier.size(22.dp))
-        } else {
+            Text(
+                node.name,
+                modifier = Modifier.weight(1f),
+                fontSize = SpatialTokens.BodySmSize,
+                fontWeight = SpatialTokens.BodyWeight,
+                color = SpatialTokens.TextPrimary,
+                maxLines = 1,
+            )
+        }
+        if (expanded) {
+            node.children.forEach { child -> ZipNodeRow(child, depth + 1, controller, actions) }
+        }
+    } else {
+        // 文件节点整行可点 = 预览；尾部提供「预览 / 提取」单条目动作（接通既有双语键）。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = SpatialTokens.HitMin)
+                .padding(start = (depth * 18).dp)
+                .clip(RoundedCornerShape(SpatialTokens.RadiusControl))
+                .spatialHoverEffect()
+                .clickable(role = Role.Button, onClickLabel = node.name) {
+                    actions.commit()
+                    controller.previewZipEntry(node)
+                }
+                .padding(end = SpatialTokens.Space2),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
+        ) {
             Spacer(Modifier.size(44.dp))
             Icon(PicoIcons.Outlined.Article, contentDescription = null, tint = SpatialTokens.TextMuted, modifier = Modifier.size(22.dp))
+            Text(
+                node.name,
+                modifier = Modifier.weight(1f),
+                fontSize = SpatialTokens.BodySmSize,
+                fontWeight = SpatialTokens.BodyWeight,
+                color = SpatialTokens.TextPrimary,
+                maxLines = 1,
+            )
+            if (node.entry != null) {
+                Text(ByteFormat.humanize(node.entry.sizeBytes), fontSize = SpatialTokens.CaptionSize, color = SpatialTokens.TextMuted)
+            }
+            FilesButton(
+                text = controller.copy.previewZipPreviewEntry,
+                onClick = { actions.commit(); controller.previewZipEntry(node) },
+                tone = FilesTone.SECONDARY,
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+            FilesIconButton(
+                icon = PicoIcons.Outlined.Download,
+                contentDescription = controller.copy.previewZipExtractEntry,
+                onClick = { actions.select(); controller.extractZipEntry(node) },
+                iconSize = 20,
+            )
         }
-        Text(
-            node.name,
-            modifier = Modifier.weight(1f),
-            fontSize = SpatialTokens.BodySmSize,
-            fontWeight = SpatialTokens.BodyWeight,
-            color = SpatialTokens.TextPrimary,
-            maxLines = 1,
-        )
-        if (!node.isDirectory && node.entry != null) {
-            Text(ByteFormat.humanize(node.entry.sizeBytes), fontSize = SpatialTokens.CaptionSize, color = SpatialTokens.TextMuted)
-        }
-    }
-    if (node.isDirectory && expanded) {
-        node.children.forEach { child -> ZipNodeRow(child, depth + 1, controller) }
     }
 }
 
@@ -395,7 +509,10 @@ private fun TextStage(entry: FileEntry, modifier: Modifier = Modifier) {
             .verticalScroll(rememberScrollState()),
     ) {
         Text(
-            io.github.boulea7.spatialfiles.state.CabinetFixtures.sampleText(entry),
+            io.github.boulea7.spatialfiles.state.CabinetFixtures.sampleText(
+                entry,
+                SourceTitles.kindLabel(entry.sourceKind, LocalFilesCopy.current),
+            ),
             fontSize = SpatialTokens.BodySize,
             fontWeight = SpatialTokens.RegularWeight,
             color = SpatialTokens.TextPrimary,
@@ -529,7 +646,10 @@ private fun PreviewInfoCard(controller: FileCabinetController, session: io.githu
         onDismiss = { controller.previewInfoOpen = false },
         content = {
             InfoLine(copy.infoName, session.entry.name)
-            InfoLine(copy.infoType, session.kind.name)
+            InfoLine(
+                copy.infoType,
+                SourceTitles.previewKindLabel(session.kind, CoreI18n.forLocale(controller.locale)),
+            )
             if (session.entry.sizeBytes > 0) InfoLine(copy.infoSize, ByteFormat.humanize(session.entry.sizeBytes))
             if (session.entry.modifiedEpochMs > 0) InfoLine(copy.infoModified, formatEpoch(session.entry.modifiedEpochMs, controller.locale))
         },
@@ -558,7 +678,11 @@ internal fun TransferCard(controller: FileCabinetController, actions: FilesActio
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(SpatialTokens.RadiusWindow))
-            .spatialGlassSurface(shape = RoundedCornerShape(SpatialTokens.RadiusWindow), fill = SpatialTokens.GlassWindow)
+            .spatialGlassSurface(
+                shape = RoundedCornerShape(SpatialTokens.RadiusWindow),
+                fill = SpatialTokens.GlassWindow,
+                opaque = controller.opaqueSurfaces,
+            )
             .padding(SpatialTokens.CardPadding),
         verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
     ) {
@@ -623,7 +747,11 @@ private fun TransferRow(task: TransferTask, controller: FileCabinetController, a
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .spatialGlassSurface(shape = RoundedCornerShape(SpatialTokens.RadiusRow), fill = SpatialTokens.GlassCard)
+            .spatialGlassSurface(
+                shape = RoundedCornerShape(SpatialTokens.RadiusRow),
+                fill = SpatialTokens.GlassCard,
+                opaque = controller.opaqueSurfaces,
+            )
             .padding(horizontal = SpatialTokens.Space4, vertical = SpatialTokens.Space2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space3),

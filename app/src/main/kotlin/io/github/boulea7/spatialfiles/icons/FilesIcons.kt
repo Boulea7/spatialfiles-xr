@@ -297,4 +297,21 @@ object FilesIcons {
             close()
         }
     }
+
+    /** 帮助 / 手势说明（圆圈问号，原创线性）。 */
+    val Help: ImageVector by lazy {
+        strokeIcon("FilesHelp", strokeWidth = 1.9f) {
+            moveTo(12f, 3.6f)
+            arcTo(8.4f, 8.4f, 0f, false, true, 12f, 20.4f)
+            arcTo(8.4f, 8.4f, 0f, false, true, 12f, 3.6f)
+            close()
+            moveTo(9.4f, 9.4f)
+            quadTo(9.6f, 6.4f, 12f, 6.4f)
+            quadTo(14.6f, 6.4f, 14.6f, 9.1f)
+            quadTo(14.6f, 11.3f, 12f, 11.7f)
+            lineTo(12f, 13.6f)
+            moveTo(11.6f, 16.6f)
+            lineTo(12.4f, 16.6f)
+        }
+    }
 }

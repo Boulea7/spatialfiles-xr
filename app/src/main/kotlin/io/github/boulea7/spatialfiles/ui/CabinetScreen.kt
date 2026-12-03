@@ -70,6 +70,7 @@ import io.github.boulea7.spatialfiles.state.CabinetDialog
 import io.github.boulea7.spatialfiles.state.CabinetRoute
 import io.github.boulea7.spatialfiles.state.FileCabinetController
 import io.github.boulea7.spatialfiles.state.FilesActions
+import io.github.boulea7.spatialfiles.state.SourceTitles
 import io.github.boulea7.spatialfiles.state.ViewMode
 import io.github.boulea7.spatialfiles.tokens.SpatialTokens
 import io.github.boulea7.spatialfiles.tokens.spatialGlassSurface
@@ -125,9 +126,8 @@ private fun CabinetBrowse(controller: FileCabinetController, actions: FilesActio
                             actions.commit()
                             val activity = context.findLaunchActivity()
                             if (activity != null) {
-                                activity.launchOpenDocumentTree { uri ->
-                                    controller.onSafTreeResult(uri?.toString())
-                                }
+                                // 来源授权专用入口：持久权限 + 文档名解析 + 按类型替换来源。
+                                activity.launchSourceTreePicker()
                             } else {
                                 controller.onSafTreeResult(null)
                             }
@@ -137,10 +137,6 @@ private fun CabinetBrowse(controller: FileCabinetController, actions: FilesActio
                             controller.selectSource(controller.sources.first {
                                 it.config.id == io.github.boulea7.spatialfiles.core.model.SourceConfig.GazeDrop.id
                             }.config.id)
-                        },
-                        onAddSmb = {
-                            actions.select()
-                            controller.openSmbFormForAdd()
                         },
                     )
                 } else {
@@ -228,15 +224,9 @@ private fun SourceRail(controller: FileCabinetController, actions: FilesActions)
         controller.sources.forEach { runtime ->
             SourceRow(runtime, controller, actions)
         }
-        RailActionRow(
-            icon = PicoIcons.Outlined.Plus,
-            label = copy.navAddServer,
-            onClick = {
-                actions.select()
-                controller.openSmbFormForAdd()
-            },
-        )
         Spacer(Modifier.height(SpatialTokens.Space2))
+        // v1.0 按 docs/SPEC.md §4.2 回退闸门移除「添加 SMB 服务器」入口（SMB 顺延 v1.1）；
+        // SMB 表单与状态机代码保留在 SmbScreen / Controller 中作为 v1.1 预研。
         RailActionRow(
             icon = PicoIcons.Filled.Gear,
             label = copy.navSettings,
@@ -253,6 +243,7 @@ private fun SourceRow(runtime: SourceRuntime, controller: FileCabinetController,
     val copy = controller.copy
     val selected = controller.activeSourceId == runtime.config.id
     val selectable = controller.isSourceSelectable(runtime)
+    val displayName = SourceTitles.displayName(runtime.config, copy)
     val (tileBg, tileInk, icon) = sourceTile(runtime)
     val statusLabel = when (runtime.availability) {
         SourceAvailability.READY -> copy.sourceReady
@@ -282,7 +273,7 @@ private fun SourceRow(runtime: SourceRuntime, controller: FileCabinetController,
             .clickable(
                 enabled = selectable,
                 role = Role.Tab,
-                onClickLabel = runtime.config.title,
+                onClickLabel = displayName,
             ) {
                 actions.select()
                 controller.selectSource(runtime.config.id)
@@ -309,7 +300,7 @@ private fun SourceRow(runtime: SourceRuntime, controller: FileCabinetController,
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = runtime.config.title,
+                text = displayName,
                 fontSize = SpatialTokens.BodySize,
                 fontWeight = if (selected) SpatialTokens.StrongWeight else SpatialTokens.BodyWeight,
                 color = if (selectable) SpatialTokens.TextPrimary else SpatialTokens.TextMuted,
@@ -363,6 +354,7 @@ private fun RailActionRow(icon: ImageVector, label: String, onClick: () -> Unit)
             .fillMaxWidth()
             .heightIn(min = SpatialTokens.HitMin)
             .clip(RoundedCornerShape(SpatialTokens.RadiusControl))
+            .spatialHoverEffect()
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .padding(horizontal = SpatialTokens.Space4),
         verticalAlignment = Alignment.CenterVertically,
@@ -382,7 +374,6 @@ private fun FirstRunGuide(
     controller: FileCabinetController,
     onChooseFolder: () -> Unit,
     onOpenGazeDrop: () -> Unit,
-    onAddSmb: () -> Unit,
 ) {
     val copy = controller.copy
     Column(
@@ -420,20 +411,13 @@ private fun FirstRunGuide(
             modifier = Modifier.widthIn(min = 280.dp),
         )
         Spacer(Modifier.height(SpatialTokens.GapMin))
-        Row(horizontalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin)) {
-            FilesButton(
-                text = copy.guideOpenGazeDrop,
-                onClick = onOpenGazeDrop,
-                tone = FilesTone.SECONDARY,
-                leadingIcon = FilesIcons.Inbox,
-            )
-            FilesButton(
-                text = copy.guideAddSmb,
-                onClick = onAddSmb,
-                tone = FilesTone.SECONDARY,
-                leadingIcon = FilesIcons.Server,
-            )
-        }
+        FilesButton(
+            text = copy.guideOpenGazeDrop,
+            onClick = onOpenGazeDrop,
+            tone = FilesTone.SECONDARY,
+            leadingIcon = FilesIcons.Inbox,
+            modifier = Modifier.widthIn(min = 280.dp),
+        )
         Spacer(Modifier.height(SpatialTokens.GapMin))
         Text(
             copy.guideHint,
@@ -465,6 +449,7 @@ private fun CabinetPane(controller: FileCabinetController, actions: FilesActions
 
 @Composable
 private fun BreadcrumbRow(controller: FileCabinetController) {
+    val copy = controller.copy
     val crumbs = controller.crumbs
     Row(
         modifier = Modifier
@@ -484,11 +469,18 @@ private fun BreadcrumbRow(controller: FileCabinetController) {
                 )
             }
             val isLast = index == crumbs.lastIndex
+            // 根面包屑始终按当前来源配置的本地化显示名渲染（语言切换即时更新）。
+            val crumbText = if (index == 0) {
+                controller.activeSource?.let { SourceTitles.displayName(it.config, copy) } ?: crumb.name
+            } else {
+                crumb.name
+            }
             Text(
-                text = crumb.name,
+                text = crumbText,
                 modifier = Modifier
                     .heightIn(min = SpatialTokens.HitMin)
                     .clip(RoundedCornerShape(SpatialTokens.RadiusControl))
+                    .spatialHoverEffect()
                     .clickable(enabled = !isLast, role = Role.Button) { controller.jumpCrumb(index) }
                     .padding(horizontal = SpatialTokens.Space3),
                 fontSize = SpatialTokens.BodySize,
@@ -622,9 +614,7 @@ private fun SourceBanners(controller: FileCabinetController, actions: FilesActio
             actionLabel = copy.sourceReauthorize,
             onAction = {
                 actions.commit()
-                context.findLaunchActivity()?.launchOpenDocumentTree { uri ->
-                    controller.onSafTreeResult(uri?.toString())
-                }
+                context.findLaunchActivity()?.launchSourceTreePicker()
             },
         )
         SourceAvailability.UNPLUGGED -> StatusBanner(text = copy.bannerUsbUnplugged, tone = BannerTone.WARNING)
@@ -897,6 +887,7 @@ internal fun FilesI18nFormat(template: String, vararg args: Any?): String =
 
 @Composable
 private fun CabinetOverlays(controller: FileCabinetController, actions: FilesActions) {
+    val copy = controller.copy
     val menuEntry = controller.contextMenuEntry
     if (menuEntry != null) {
         ContextMenuCard(menuEntry, controller, actions)
@@ -920,6 +911,7 @@ private fun CabinetOverlays(controller: FileCabinetController, actions: FilesAct
             FilesToast(
                 message = toast,
                 onDismiss = controller::dismissToast,
+                dismissContentDescription = copy.toastDismiss,
                 modifier = Modifier.padding(bottom = SpatialTokens.Space4),
             )
         }
@@ -947,6 +939,7 @@ private fun ContextMenuCard(entry: FileEntry, controller: FileCabinetController,
                 .spatialGlassSurface(
                     shape = RoundedCornerShape(SpatialTokens.RadiusModal),
                     fill = SpatialTokens.GlassWindowStrong,
+                    opaque = controller.opaqueSurfaces,
                 )
                 .padding(SpatialTokens.SectionGap),
             verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
@@ -1006,6 +999,7 @@ private fun MenuRow(
             .heightIn(min = SpatialTokens.HitMin)
             .clip(RoundedCornerShape(SpatialTokens.RadiusControl))
             .then(if (background != null) Modifier.background(background) else Modifier)
+            .spatialHoverEffect()
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .padding(horizontal = SpatialTokens.Space4),
         verticalAlignment = Alignment.CenterVertically,
@@ -1163,7 +1157,7 @@ private fun InfoDialog(entry: FileEntry, controller: FileCabinetController) {
             if (!entry.isDirectory) InfoRow(copy.infoSize, ByteFormat.humanize(entry.sizeBytes))
             if (entry.modifiedEpochMs > 0) InfoRow(copy.infoModified, formatEpoch(entry.modifiedEpochMs, controller.locale))
             entry.receivedAtEpochMs?.let { InfoRow(copy.infoReceived, formatEpoch(it, controller.locale)) }
-            InfoRow(copy.infoSource, entry.sourceKind.name)
+            InfoRow(copy.infoSource, SourceTitles.kindLabel(entry.sourceKind, copy))
         },
         actions = {
             FilesButton(copy.done, controller::dismissDialog, tone = FilesTone.PRIMARY)
@@ -1194,7 +1188,10 @@ private fun CopyMoveDialog(entry: FileEntry, move: Boolean, controller: FileCabi
             FilesSegmented(
                 options = readySources.map { it.config.id },
                 selected = targetSourceId,
-                label = { id -> readySources.firstOrNull { it.config.id == id }?.config?.title ?: id },
+                label = { id ->
+                    readySources.firstOrNull { it.config.id == id }
+                        ?.let { SourceTitles.displayName(it.config, copy) } ?: id
+                },
                 onSelect = { targetSourceId = it; targetPath = "" },
             )
             Text(copy.targetFolderLabel, fontSize = SpatialTokens.BodySmSize, fontWeight = SpatialTokens.StrongWeight, color = SpatialTokens.TextSecondary)
@@ -1247,22 +1244,34 @@ private fun TargetFolderPicker(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
     ) {
-        TargetFolderChip(label = controller.copy.breadcrumbRoot, selected = selectedPath == "", onClick = { onSelect("") })
+        TargetFolderChip(
+            label = controller.copy.breadcrumbRoot,
+            selected = selectedPath == "",
+            opaque = controller.opaqueSurfaces,
+            onClick = { onSelect("") },
+        )
         rootFolders.forEach { path ->
-            TargetFolderChip(label = PathUtils.baseName(path), selected = selectedPath == path, onClick = { onSelect(path) })
+            TargetFolderChip(
+                label = PathUtils.baseName(path),
+                selected = selectedPath == path,
+                opaque = controller.opaqueSurfaces,
+                onClick = { onSelect(path) },
+            )
         }
     }
 }
 
 @Composable
-private fun TargetFolderChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun TargetFolderChip(label: String, selected: Boolean, opaque: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = SpatialTokens.HitMin)
             .spatialGlassSurface(
                 shape = RoundedCornerShape(SpatialTokens.RadiusPill),
                 fill = if (selected) SpatialTokens.AccentSurface else SpatialTokens.GlassCard,
+                opaque = opaque,
             )
+            .spatialHoverEffect()
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = SpatialTokens.Space4, vertical = SpatialTokens.Space2),
         contentAlignment = Alignment.Center,

@@ -1,11 +1,15 @@
 package io.github.boulea7.spatialfiles
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.foundation.dsl.DefaultWindowContainer
 import com.pico.spatial.ui.foundation.dsl.Form
@@ -29,7 +33,6 @@ import io.github.boulea7.spatialfiles.ui.CabinetScreen
 import io.github.boulea7.spatialfiles.ui.FilesTextDensity
 import io.github.boulea7.spatialfiles.ui.PreviewWindowContent
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 
 /** 独立第二窗口固定 id（SPEC §4.1-2：W2 幂等路由，禁止每次点击 new 容器）。 */
 const val PREVIEW_WINDOW_ID: String = FileCabinetController.PREVIEW_WINDOW_ID
@@ -86,33 +89,32 @@ private fun FilesWorkspaceRoot() {
     val haptic = rememberSpatialHapticFeedback()
     val audio = rememberSpatialAudioCuePlayer()
     val navigator = LocalSpatialNavigator.current
-    val actions = remember(controller, haptic, audio, navigator) {
-        ProductionFilesActions(controller, haptic, audio, navigator)
+    val context = LocalContext.current
+    val actions = remember(controller, haptic, audio, navigator, context) {
+        ProductionFilesActions(controller, haptic, audio, navigator, context)
     }
     DisposableEffect(actions) {
         controller.previewWindowCloser = { actions.closePreviewWindow() }
         onDispose { controller.previewWindowCloser = null }
     }
+    // 外部 VIEW/SEND Intent（GazeDrop / 分享直达）在控制器置 openWindowTick 后，
+    // 由 W1 根组合幂等打开固定 id W2（冷启动首帧也会执行一次）。
+    LaunchedEffect(controller.openWindowTick) {
+        if (controller.openWindowTick > 0) actions.openPreviewWindow()
+    }
     CabinetScreen(controller = controller, actions = actions)
 }
 
-/** W2 根：独立的触觉/音效/导航绑定，并启动 UI 切片的传输演示节拍。 */
+/** W2 根：独立的触觉/音效/导航绑定；传输进度由控制器真实复制协程 / TransferQueue 驱动。 */
 @Composable
 private fun PreviewWindowHost() {
     val controller = FileCabinetController.shared
     val haptic = rememberSpatialHapticFeedback()
     val audio = rememberSpatialAudioCuePlayer()
     val navigator = LocalSpatialNavigator.current
-    val actions = remember(controller, haptic, audio, navigator) {
-        ProductionFilesActions(controller, haptic, audio, navigator)
-    }
-    // 演示节拍仅在生产窗口运行；JVM 截图直接渲染 PreviewWindowContent，不启动。
-    // 数据切片接入后由 TransferManager 的真实 IO 进度回调驱动。
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(900)
-            controller.advanceDemoTransfers()
-        }
+    val context = LocalContext.current
+    val actions = remember(controller, haptic, audio, navigator, context) {
+        ProductionFilesActions(controller, haptic, audio, navigator, context)
     }
     PreviewWindowContent(
         controller = controller,
@@ -131,6 +133,7 @@ private class ProductionFilesActions(
     private val haptic: SpatialHapticFeedback,
     private val audio: SpatialAudioCuePlayer,
     private val navigator: SpatialNavigator,
+    private val context: Context,
 ) : FilesActions {
 
     override fun commit() {
@@ -167,9 +170,32 @@ private class ProductionFilesActions(
     }
 
     override fun openExternal(entry: FileEntry) {
-        // F6.3 / §4.1-15：经 FileProvider（cache/shared、files/transfers）或 SAF
-        // 持久 URI 生成 content:// + FLAG_GRANT_READ_URI_PERMISSION 发 ACTION_VIEW，
-        // 优先 OpenStereoPlayer，无匹配弹系统选择器。数据切片接入；UI 已给状态行。
+        // F6.3 / §4.1-15：真实 SAF 条目 id 即 DocumentFile content URI（应用持有持久授权，
+        // 可转发临时读授权）；transfers/cache 桥接文件未来经 FileProvider authority 生成
+        // content://。带 FLAG_GRANT_READ_URI_PERMISSION 发 ACTION_VIEW，系统选择器列出
+        // 兼容播放器（含 OpenStereoPlayer，若已安装）；无匹配时由系统提示。
+        val uri = resolveExternalUri(entry) ?: return
+        val mime = entry.mimeHint
+            ?: runCatching { context.contentResolver.getType(uri) }.getOrNull()
+            ?: "*/*"
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val chooser = Intent.createChooser(viewIntent, controller.copy.actionOpenExternal).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(chooser) }
+    }
+
+    /** 把条目解析为可授予读权限的 content/file URI；夹具演示条目无真实 backing 文件时返回 null。 */
+    private fun resolveExternalUri(entry: FileEntry): Uri? {
+        val id = entry.id
+        return when {
+            id.startsWith("content://") || id.startsWith("file://") -> Uri.parse(id)
+            else -> null
+        }
     }
 
     override fun diagnoseNetSight() {

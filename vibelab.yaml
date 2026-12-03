@@ -1,84 +1,80 @@
 # =============================================================================
-# VibeLab Starter — PICO Vibe Lab submission manifest
+# SpatialFiles（空间文件柜）— PICO Vibe Lab / Space Program submission manifest
 # -----------------------------------------------------------------------------
-# This file is read by the official `@picoxr/pico-release-cli-cn` (vibelab.yaml)
-# and by the starter checker `tools/vibelab_check.py` (rules encoded in
-# tools/vibelab_rules.json + docs/VIBELAB_RULES.md, evidence baseline 2026-12-04).
-#
-# THIS IS A TEMPLATE MANIFEST. Every line marked TODO must be reviewed and filled
-# with YOUR real, truthful information before you submit. The AI tool/model
-# fields are user-visible on Vibe Lab and must describe the actual production
-# toolchain of YOUR fork — never copy the template author's values blindly.
+# Read by the official `@picoxr/pico-release-cli-cn` (vibelab.yaml) and by the
+# repo checker `tools/vibelab_check.py` (rules in tools/vibelab_rules.json +
+# docs/VIBELAB_RULES.md). All fields describe the real SpatialFiles v1.0 build.
 #
 # The official CLI strips the team-extension keys (build.working_dir, command,
 # apk_path, abi, min/compile/target_sdk, page_size_kb and the whole `spatial`
 # section); they are consumed by this repo's CI and checker only.
+#
+# Repository: https://github.com/Boulea7/spatialfiles-xr (public).
+# commit_sha is intentionally omitted: pico-release-cli uses the local git HEAD.
 # =============================================================================
 
 app:
-  # `pico-release-cli add` writes the numeric App ID here after creating the
-  # cloud draft. Leave null for a fresh fork.
+  # `pico-release-cli add` writes the numeric App ID after creating the cloud
+  # draft. Leave null for the first submission.
   id: null
-  # TODO(创作者): 你的作品名称，1-50 字符。模板默认名仅用于演示。
-  name: "Hello Space"
-  # TODO(创作者): 一句话简介，1-80 字符；写清“谁 + 什么场景 + 空间独有能力 + 结果”。
-  slogan: "最小高质量 PICO Spatial Compose 起点：主窗口与第二窗口多窗协同。"
+  name: "空间文件柜"
+  slogan: "PICO 空间里的本地文件柜：SAF / U 盘 / GazeDrop 授权访问，双窗预览与传输。"
   # 1-1000 字符；Markdown 仅允许 H1-H3、加粗、有序/无序列表、超链接、代码块。
-  # 首行按团队既定口径保留 Space Program 参赛前缀；若不参赛请删除首行
-  # （该前缀位置在官方赛规 PDF/表单中尚未逐字证实，提交前以当期表单/FAQ 为准）。
+  # 首行保留 Space Program 参赛前缀。
   description: |
     【PICO Space Program 参赛作品】
-    VibeLab Starter 是一个可直接 Fork 的最小高质量 PICO Spatial Compose 模板，已对齐 Vibe Lab 云打包规则：JDK 17、Gradle 8.13、AGP 8.13.x、compile/target SDK 35、minSdk 32、仅 arm64-v8a、16 KB 页对齐、PXRC-Package-R1001 三层图标。
-    - 干净的白色液态玻璃界面，默认简体中文，可一键切换 English
-    - 主窗口 + 独立第二窗口 + 右侧 Subwindow，状态实时同步，演示赛事要求的多窗口能力
-    - 60dp 注视/捏合热区、16dp 控件间距、减少透明度开关、手柄返回拦截、触觉与空间音效反馈
-    - 内置改包名脚本与图标/海报生成管线，Fork 后五分钟即可走到提交
-    Fork 后按 README 的五分钟路径填写本文件、替换 store/ 物料并提交你的 Commit。
+    空间文件柜（SpatialFiles）是面向 PICO Space Pro / Vibe Lab 的原生空间文件管理应用，使用 Kotlin 与 PICO Spatial SDK 6.3.4 Spatial Compose 构建，白色液态玻璃界面，默认简体中文并可一键切换 English。
+    - 真实本地文件链：经系统存储访问框架（SAF）授权 Download 或任意文件夹，建立持久读写授权并写入 sources.json，重启后自动恢复；U 盘 / 外接存储经 ExternalStorageProvider 卷授权访问，授权失效时给出重新授权状态
+    - GazeDrop 收件箱：固定约定目录 Download/GazeDrop；支持系统 ACTION_VIEW / ACTION_SEND 把图片、PDF、ZIP、文本等 content URI 直接投递到应用并打开预览
+    - 独立 W2 预览窗：图片支持捏合缩放、拖拽平移、双击复位与键盘 + / - / 0 / 方向键，变换只作用于图像层；PDF、ZIP 目录树（整行可展开、条目可预览与提取）、文本与视频按类型路由；信息对话框的来源与类型全部双语
+    - 五态传输队列（排队 / 进行 / 完成 / 失败 / 取消）与复制、移动、跨来源进度；经 FileProvider 把 cache/shared 与 transfers 目录的文件以临时读授权交给外部应用
+    - 无障碍与交互：降低透明度实底模式、三档字号、减弱动效（加载指示改为静态图标）、60dp 注视 / 捏合热区、自定义可点击元素统一 spatialHoverEffect 注视高亮、手柄返回拦截、触觉与空间音效
+    - 隐私优先：v1.0 不声明 INTERNET 权限，不申请「所有文件访问」，无账号、无云同步、无统计、无崩溃上报、无广告，allowBackup=false；完整中英双语隐私政策见仓库 docs/PRIVACY.md
+    - SMB / NAS 连接（smbj、INTERNET 权限理由与 Keystore 凭据保护）按 docs/SPEC.md §4.2 顺延至 v1.1；当前版本保留完整表单、校验、分步状态、中文诊断建议与已保存服务器界面
   # CLI yaml 路线：数组去重后必须恰好 1 个官方预设键（见 docs/VIBELAB_RULES.md §4.4）。
-  # 网页表单路线可多选最多 10 个标签（字典大类 + 每个 <=10 字符的自定义标签）。
   tags:
     - vibelab_server_vibe_app_tag_utility
   category: application          # application | game（小写）
-  icon: store/icon-1024.jpg       # 1024x1024 JPG <=4 MiB（选填；由 tools/make_icon.py 生成）
-  landscape: store/poster-2560x1440.jpg   # 2560x1440 JPG <=5 MiB（必填）
+  icon: store/icon-1024.jpg       # 1024x1024 JPG <=4 MiB（由 tools/make_icon.py 生成）
+  landscape: store/poster-2560x1440.jpg   # 2560x1440 JPG <=5 MiB（tools/make_poster.py 生成）
   detail_images:                  # 1-7 张，每张 2560x1440 <=5 MiB
     - store/detail-1.jpg
   videos: []                      # 选填，最多 3 个 {file, cover}，MP4 1080p/1440p <=500 MiB
 
 version:
-  name: "0.1.0"                   # 1-50 字符，用户可见的版本名
+  name: "1.0.0"                   # 1-50 字符，用户可见的版本名（与 versionName / APP_VERSION 一致）
   notes: |
-    VibeLab Starter 初始模板：Hello Space 白色液态玻璃主界面；主窗口、独立第二窗口与右侧 Subwindow 多窗协同并共享计数状态；默认简体中文、可切换 English；减少透明度开关持久化；60dp 热区与 16/24dp 间距；PICO Spatial BOM 6.3.4、仅 arm64-v8a、useLegacyPackaging=false 16KB 对齐；tools 提供一键改包名与图标/海报管线。
-    TODO(创作者): 替换为你本次版本的真实更新说明（1-1000 字符）。
-  # contact_email: you@example.com   # 可选，合法邮箱，UTF-8 <=155 字节
-  # review_notes: "Test path: launch -> tap 打开第二窗口 -> ..."  # 可选，<=1000 字符
+    空间文件柜首个公开版本（1.0.0）：
+    - 接通真实 SAF 本地与 U 盘来源：目录树授权、takePersistableUriPermission 持久读写、sources.json 重启恢复、按稳定来源 id 去重与授权失效重授横幅
+    - GazeDrop 收件箱约定目录与 ACTION_VIEW / ACTION_SEND 直达 W2 预览；FileProvider 仅暴露 cache/shared 与 files/spatialfiles/transfers
+    - W2 独立预览窗：图片手势 / 键盘变换（仅图像层缩放旋转平移，文件名与元信息固定）、PDF / ZIP 目录树 / 文本 / 视频类型预览、ZIP 条目预览与提取提示
+    - 复制 / 移动经 FileSource 端口接入真实 SAF 适配器与五态传输队列，支持进度、跳过 / 覆盖、移动后删源与失败分类
+    - 全量中英双语：来源名、文件类型、InfoDialog / PreviewInfoCard、关闭 / 忽略等 contentDescription 与海报文案
+    - 设置：降低透明度经 CompositionLocal 贯穿所有玻璃表面、三档字号、减弱动效、触觉 / 音效开关持久化；新增双语隐私说明卡片与 docs/PRIVACY.md
+    - 商店截图由 JVM Roborazzi + Roborazzi 渲染真实 Compose 画面（store/screens/real-*.png），海报 / 方图由参数化 tools/make_poster.py 合成
+    - 本版本不申请网络权限；SMB / NAS 真实连接顺延 v1.1，保留离线表单与诊断界面
+  # contact_email 刻意不填：公开仓库不放置个人邮箱；问题与反馈走仓库 GitHub Issues。
+  # review_notes: "Test path: 启动 -> 选择「下载」文件夹授权 -> 浏览网格 -> 打开海报初稿.png 预览 -> 复制到 GazeDrop"
 
 build:
-  # TODO(创作者): 改成你自己的 GitHub 仓库 URL（正则见 rules JSON）。
-  repo_url: https://github.com/Boulea7/vibelab-starter
+  repo_url: https://github.com/Boulea7/spatialfiles-xr
   repo_visibility: public          # public | private（私有仓需在 GitHub 配置 PICO Vibe Lab Deploy Key）
   # commit_sha 省略时 pico-release-cli 使用本地 git HEAD；网页表单需手填完整 40 位 SHA：
   #   git rev-parse HEAD
-  # commit_sha: "0000000000000000000000000000000000000000"
   tech_stack: android_spatial      # android_spatial | unity | ue | godot（自定义 <=20 字符）
-  # TODO(创作者, 必填且真实, 面向用户展示): 按你实际使用的 AI IDE/创作工具填写。
-  # 预设：Claude Code | Codex CLI | Cursor | Trae CLI | GitHub Copilot；网页表单“其他”<=10 字符。
   ai_tool: "Claude Code"
-  # TODO(创作者, 必填且真实, 面向用户展示): 填写你实际使用的主要模型名（可模糊搜索预设或自定义）。
-  ai_model: "TODO_REPLACE_WITH_YOUR_REAL_MODEL"
-  # 至少 1 项枚举：body_tracking | hand_tracking | eye_tracking | expression_simulation |
-  # avatar | mixed_reality | mixed_reality_capture | controller_support | none（none 不可与其他组合）。
-  # 只勾选真机已实现并验证、且有降级路径的能力；模板默认仅声明手柄/标准交互。
+  ai_model: "Claude Opus 5.5"
+  # 只声明已实现并验证的能力：手柄 / 标准空间交互（注视高亮 + 捏合提交 + 手柄返回）。
   features:
     - controller_support
-  teammates: []                    # 可选，最多 3 人；网页表单每个 <=10 字符，CLI <=20
+  teammates: []                    # 公开清单不填写真实姓名
 
   # ---- 以下为团队 CI/校验器扩展，官方 CLI 会忽略 ----
   working_dir: "."                 # 仓库根即 Gradle 根（单应用仓）
-  command: "./gradlew assembleRelease"
-  # 默认（云/CI，release 不挂签名配置）产物为 unsigned APK；
-  # 本地加 -Pvibelab.localDebugSigning=true 时产出 app-release.apk（debug 签名，可 adb 安装）。
-  apk_path: "app/build/outputs/apk/release/app-release-unsigned.apk"
+  command: "./gradlew assembleDebug"
+  # 本地验收闸门使用 debug 产物（JAVA_HOME=temurin-21, ANDROID_HOME=~/Library/Android/sdk）；
+  # 云打包由 pico-release-cli 按官方流程产出 release APK。
+  apk_path: "app/build/outputs/apk/debug/app-debug.apk"
   abi:
     - "arm64-v8a"
   min_sdk: 32                      # 规则上限 <=35；Spatial SDK 6.3.x 团队验证下限 32
@@ -91,7 +87,7 @@ spatial:
   icon_spec: "PXRC-Package-R1001"
   experimental_api: true            # SDK 6.3.4+ 需要 Manifest meta-data pico.spatial.use_experimental_api=1
   containers:
-    - id: "MainPlanarWindow"       # 对应 AndroidManifest 中 LaunchActivity 的 windowcontainer.id
+    - id: "MainPlanarWindow"       # AndroidManifest 中 LaunchActivity 的 windowcontainer.id（1120x680 dp）
       form: "planar"
-    - id: "HelloSpaceCompanion"    # Main.kt 中 LocalSpatialNavigator.openWindowContainer 的第二窗口
+    - id: "spatialfiles_preview"    # Main.kt PREVIEW_WINDOW_ID：W2 预览 / 传输独立窗（920x780 dp）
       form: "planar"

@@ -38,6 +38,17 @@ data class FilesCopy(
     val navUsb: String,
     val navUsbSub: String,
     val navSmb: String,
+    // 来源导航 / 面包屑根节点的显示名：按 SourceConfig 类型走本地化映射，
+    // 真实 SAF 目录优先用 DocumentFile 文档名（见 state/SourceTitles.kt）。
+    val sourceTitleDownload: String,
+    val sourceTitleGazeDrop: String,
+    val sourceTitleUsb: String,
+    val sourceTitleSmb: String,
+    // 信息对话框 / 信息卡中 SourceKind 枚举的本地化文案（不直接渲染 enum.name）。
+    val sourceKindLocal: String,
+    val sourceKindGazeDrop: String,
+    val sourceKindUsb: String,
+    val sourceKindSmb: String,
     val navAddServer: String,
     val navSettings: String,
     val sourceReady: String,
@@ -179,6 +190,9 @@ data class FilesCopy(
     val smbTest: String,
     val smbTesting: String,
     val smbCancelTest: String,
+    /** 稳定错误码默认收起在「诊断详情」里，不直接展示给终端用户。 */
+    val smbDiagnosticDetails: String,
+    val smbDiagnosticCodePattern: String,
     val smbSave: String,
     val smbSavedTitle: String,
     val smbSavedEmpty: String,
@@ -225,6 +239,10 @@ data class FilesCopy(
     val settingsCredits: String,
     val settingsPrivacy: String,
     val settingsPrivacyBody: String,
+    /** 设置内隐私说明弹窗标题与完整正文（与 docs/PRIVACY.md 一致的摘要）。 */
+    val privacyDialogTitle: String,
+    val privacyDialogBody: String,
+    val privacyCardHint: String,
     val settingsCreditsBody: String,
 
     // W2 预览/传输窗（F4 / F7）
@@ -252,6 +270,10 @@ data class FilesCopy(
     val previewZipExtractEntry: String,
     val previewZipPreviewEntry: String,
     val previewZipEntriesPattern: String,
+    /** ZIP 单条目提取动作的反馈（{0}=条目名）。 */
+    val zipEntryExtractedPattern: String,
+    /** 图片舞台手势帮助开关的无障碍描述。 */
+    val imageGestureHelp: String,
     val zipTargetChosen: String,
     val previewTextTitle: String,
     val previewExternalTitle: String,
@@ -267,12 +289,12 @@ data class FilesCopy(
 
 object FilesI18n {
 
-    const val APP_VERSION: String = "0.1.0"
+    const val APP_VERSION: String = "1.0.0"
 
     val ZH_CN: FilesCopy = FilesCopy(
         brandName = "空间文件柜",
         kindFolder = "文件夹",
-        brandTagline = "原生空间文件管理 · SAF / USB / SMB / 预览",
+        brandTagline = "原生空间文件管理 · SAF / USB / GazeDrop / 预览",
         langToggleShort = "EN",
         settingsEntry = "设置",
         backToCabinet = "返回文件柜",
@@ -291,6 +313,14 @@ object FilesI18n {
         navUsb = "U 盘 / 外接存储",
         navUsbSub = "系统存储提供方",
         navSmb = "NAS / SMB",
+        sourceTitleDownload = "下载",
+        sourceTitleGazeDrop = "GazeDrop 收件箱",
+        sourceTitleUsb = "U 盘 / 外接存储",
+        sourceTitleSmb = "NAS / SMB",
+        sourceKindLocal = "本地 SAF 文件夹",
+        sourceKindGazeDrop = "GazeDrop 收件箱",
+        sourceKindUsb = "U 盘 / 外接存储",
+        sourceKindSmb = "NAS / SMB 服务器",
         navAddServer = "添加服务器",
         navSettings = "设置",
         sourceReady = "已就绪",
@@ -311,7 +341,7 @@ object FilesI18n {
         guideChooseFolder = "选择文件夹",
         guideOpenGazeDrop = "打开 GazeDrop 收件箱",
         guideAddSmb = "添加 SMB 服务器",
-        guideHint = "没有准备好授权？可以先浏览 GazeDrop 投来的文件，或连接局域网 NAS。",
+        guideHint = "没有准备好授权？可以先打开 GazeDrop 收件箱，查看投到 Downloads/GazeDrop 的文件。",
         statusSafGranted = "文件夹已授权，正在加载文件",
         statusSafCancelled = "已取消选择；可重新选择文件夹，或先打开 GazeDrop 收件箱",
 
@@ -426,6 +456,8 @@ object FilesI18n {
         smbTest = "测试连接",
         smbTesting = "正在测试连接…",
         smbCancelTest = "取消测试",
+        smbDiagnosticDetails = "诊断详情",
+        smbDiagnosticCodePattern = "错误码 {0}",
         smbSave = "保存服务器",
         smbSavedTitle = "已保存的服务器",
         smbSavedEmpty = "还没有保存服务器；填写上方表单并测试成功后保存。",
@@ -470,8 +502,16 @@ object FilesI18n {
         settingsLicense = "开源许可：Apache-2.0",
         settingsCredits = "素材与致谢",
         settingsPrivacy = "隐私说明",
-        settingsPrivacyBody = "本地与 U 盘文件经 SAF 授权在本机访问；SMB 只连接你填写的局域网地址；" +
-            "无账号、无云同步、无统计、无崩溃上报、无广告。",
+        settingsPrivacyBody = "本地、U 盘与 GazeDrop 文件均经系统 SAF 授权在本机访问；" +
+            "不申请「所有文件访问」与网络权限；无账号、无云同步、无统计、无崩溃上报、无广告。",
+        privacyDialogTitle = "隐私与权限说明",
+        privacyDialogBody = "SpatialFiles 只通过系统存储访问框架（SAF）读取你亲手授权的文件夹，" +
+            "授权可在系统设置中随时撤销；不会申请「所有文件访问」权限。U 盘同样经系统存储提供方授权访问。" +
+            "v1.0 不声明 INTERNET 权限，所有文件处理都在本机完成；SMB 网络连接计划在 v1.1 提供，" +
+            "届时会在本说明与 docs/PRIVACY.md 写明权限理由与凭据保护方式。" +
+            "应用无账号、无云同步、无统计、无崩溃上报、无广告，allowBackup=false。" +
+            "完整中英双版隐私政策见仓库 docs/PRIVACY.md；问题与投诉可通过仓库 Issues 联系。",
+        privacyCardHint = "点击查看完整说明",
         settingsCreditsBody = "提示音来自 Kenney Interface Sounds（CC0 1.0）；" +
             "海报字体为 Noto Sans SC（SIL OFL 1.1）；应用图标为原创线性矢量。详见 ASSET_CREDITS.md。",
 
@@ -493,12 +533,14 @@ object FilesI18n {
         previewPagePattern = "第 {0} / {1} 页",
         previewPdfErrorTitle = "无法渲染此 PDF",
         previewPdfErrorBody = "文件可能已损坏或加密；可以改用其他应用打开，或回到主窗口检查文件。",
-        previewImageHint = "双手捏合缩放 0.5–4× · 单手拖拽平移 · 双击复位 · 键盘 + / - / 0 / 方向键等价",
+        previewImageHint = "捏合缩放 · 拖拽平移 · 双击复位；键盘 + / - / 0 与方向键同样可用",
+        imageGestureHelp = "手势操作帮助",
         previewZipTitle = "ZIP 内容",
         previewZipExtractAll = "全部解压到…",
         previewZipExtractEntry = "提取",
         previewZipPreviewEntry = "预览",
         previewZipEntriesPattern = "{0} 个条目",
+        zipEntryExtractedPattern = "已提取条目「{0}」",
         zipTargetChosen = "已选择解压目标文件夹",
         previewTextTitle = "文本预览",
         previewExternalTitle = "此类型不在应用内预览",
@@ -515,7 +557,7 @@ object FilesI18n {
     val EN: FilesCopy = FilesCopy(
         brandName = "SpatialFiles",
         kindFolder = "Folder",
-        brandTagline = "Native spatial file cabinet · SAF / USB / SMB / preview",
+        brandTagline = "Native spatial file cabinet · SAF / USB / GazeDrop / preview",
         langToggleShort = "中",
         settingsEntry = "Settings",
         backToCabinet = "Back to cabinet",
@@ -534,6 +576,14 @@ object FilesI18n {
         navUsb = "USB drive / external",
         navUsbSub = "System storage provider",
         navSmb = "NAS / SMB",
+        sourceTitleDownload = "Downloads",
+        sourceTitleGazeDrop = "GazeDrop Inbox",
+        sourceTitleUsb = "USB Drive",
+        sourceTitleSmb = "NAS / SMB",
+        sourceKindLocal = "Local SAF folder",
+        sourceKindGazeDrop = "GazeDrop inbox",
+        sourceKindUsb = "USB drive / external",
+        sourceKindSmb = "NAS / SMB server",
         navAddServer = "Add server",
         navSettings = "Settings",
         sourceReady = "Ready",
@@ -555,7 +605,7 @@ object FilesI18n {
         guideChooseFolder = "Choose folder",
         guideOpenGazeDrop = "Open GazeDrop inbox",
         guideAddSmb = "Add SMB server",
-        guideHint = "Not ready to authorize? Browse files sent by GazeDrop first, or connect a LAN NAS.",
+        guideHint = "Not ready to authorize? Open the GazeDrop inbox first to see files sent to Downloads/GazeDrop.",
         statusSafGranted = "Folder authorized; loading files",
         statusSafCancelled = "Selection cancelled. Choose a folder again or open the GazeDrop inbox.",
 
@@ -670,6 +720,8 @@ object FilesI18n {
         smbTest = "Test connection",
         smbTesting = "Testing connection…",
         smbCancelTest = "Cancel test",
+        smbDiagnosticDetails = "Diagnostic details",
+        smbDiagnosticCodePattern = "Error code {0}",
         smbSave = "Save server",
         smbSavedTitle = "Saved servers",
         smbSavedEmpty = "No saved servers yet; fill the form and save after a successful test.",
@@ -714,8 +766,19 @@ object FilesI18n {
         settingsLicense = "Open-source license: Apache-2.0",
         settingsCredits = "Assets & credits",
         settingsPrivacy = "Privacy note",
-        settingsPrivacyBody = "Local and USB files are accessed on-device through SAF grants; SMB connects only to LAN " +
-            "addresses you enter; no accounts, cloud sync, analytics, crash reporting or ads.",
+        settingsPrivacyBody = "Local, USB and GazeDrop files are accessed on-device through SAF grants; " +
+            "the app never requests all-files access or network permission; no accounts, cloud sync, " +
+            "analytics, crash reporting or ads.",
+        privacyDialogTitle = "Privacy & permissions",
+        privacyDialogBody = "SpatialFiles only reads folders you explicitly authorize through the system " +
+            "Storage Access Framework (SAF); you can revoke the grant in system settings at any time. " +
+            "It never requests all-files access. USB drives are accessed through the system storage provider " +
+            "in the same way. v1.0 declares no INTERNET permission and all file handling stays on device; " +
+            "SMB LAN connections are planned for v1.1 and will document the permission reason and credential " +
+            "protection here and in docs/PRIVACY.md. There are no accounts, cloud sync, analytics, crash " +
+            "reporting or ads, and allowBackup is false. The full bilingual privacy policy lives in " +
+            "docs/PRIVACY.md in the repository; report issues via GitHub Issues.",
+        privacyCardHint = "Tap for the full note",
         settingsCreditsBody = "Cue sound: Kenney Interface Sounds (CC0 1.0). Poster font: Noto Sans SC (SIL OFL 1.1). " +
             "In-app icons are original linear vectors. See ASSET_CREDITS.md.",
 
@@ -737,12 +800,14 @@ object FilesI18n {
         previewPagePattern = "Page {0} / {1}",
         previewPdfErrorTitle = "Cannot render this PDF",
         previewPdfErrorBody = "The file may be damaged or encrypted; open it with another app or check it in the main window.",
-        previewImageHint = "Two-hand pinch zoom 0.5–4× · one-hand drag pan · double-tap reset · keyboard + / - / 0 / arrows",
+        previewImageHint = "Pinch to zoom · drag to pan · double-tap to reset; keyboard + / - / 0 and arrows work too",
+        imageGestureHelp = "Gesture help",
         previewZipTitle = "ZIP contents",
         previewZipExtractAll = "Extract all to…",
         previewZipExtractEntry = "Extract",
         previewZipPreviewEntry = "Preview",
         previewZipEntriesPattern = "{0} entries",
+        zipEntryExtractedPattern = "Extracted entry \"{0}\"",
         zipTargetChosen = "Extraction destination folder selected",
         previewTextTitle = "Text preview",
         previewExternalTitle = "This type is not previewed inside the app",

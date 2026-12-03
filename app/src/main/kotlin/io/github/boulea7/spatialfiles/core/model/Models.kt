@@ -91,8 +91,12 @@ data class FileEntry(
     val canRead: Boolean = true,
     val canWrite: Boolean = false,
     val receivedAtEpochMs: Long? = null,
+    /** 图片/视频像素尺寸（真实层由 ImageDecoder/MediaMetadata 填充；夹具给确定值用于元信息行）。 */
+    val widthPx: Int = 0,
+    val heightPx: Int = 0,
 ) {
     val isDirectory: Boolean get() = kind == EntryKind.DIRECTORY
+    val hasDimensions: Boolean get() = widthPx > 0 && heightPx > 0
 }
 
 /** SMB 密码的加密形态（Keystore AES-256-GCM：随机 12 字节 IV + 密文，均 Base64）。 */
@@ -152,6 +156,8 @@ sealed interface SourceConfig {
         val volumeId: String,
         override val title: String = "U 盘 / 外接存储",
         val plugged: Boolean = true,
+        /** 授权返回的完整 tree URI（持久化与重启恢复用；可由 volumeId 重建）。 */
+        val treeUri: String? = null,
     ) : SourceConfig {
         override val id: String get() = "usb:$volumeId"
     }

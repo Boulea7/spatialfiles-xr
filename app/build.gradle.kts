@@ -15,7 +15,7 @@ android {
         minSdk = 32
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
 
         ndk { abiFilters.add("arm64-v8a") }
         androidResources { noCompress += listOf(".bundle", ".glb", ".ktx", ".usdz") }
@@ -86,6 +86,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.annotation)
     implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.documentfile)
     implementation(platform(libs.spatial.bom))
     implementation(libs.spatial.core)
     implementation(libs.spatial.foundation)

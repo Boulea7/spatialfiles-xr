@@ -651,17 +651,25 @@ app:
         self.assertEqual(d["app"]["nested"][0], {"id": "A", "form": "planar"})
         self.assertEqual(d["app"]["nested"][1], {"id": "B", "form": "stage"})
 
-    def test_real_starter_manifest_parses(self) -> None:
+    def test_real_manifest_parses_with_spatialfiles_content(self) -> None:
         p = STARTER_ROOT / "vibelab.yaml"
         if not p.is_file():
-            self.skipTest("starter vibelab.yaml not present")
+            self.skipTest("vibelab.yaml not present")
         d = vc.yaml_loads(p.read_text(encoding="utf-8"))
-        self.assertEqual(d["app"]["name"], "Hello Space")
+        self.assertEqual(d["app"]["name"], "空间文件柜")
         self.assertEqual(d["app"]["tags"], ["vibelab_server_vibe_app_tag_utility"])
+        self.assertEqual(d["version"]["name"], "1.0.0")
         self.assertEqual(d["build"]["features"], ["controller_support"])
+        self.assertEqual(d["build"]["ai_tool"], "Claude Code")
+        self.assertEqual(d["build"]["ai_model"], "Claude Opus 5.5")
+        self.assertTrue(d["build"]["repo_url"].endswith("github.com/Boulea7/spatialfiles-xr"))
         self.assertTrue(d["app"]["description"].startswith("【PICO Space Program 参赛作品】"))
-        self.assertIn("TODO_REPLACE", d["build"]["ai_model"])
+        # v1.0 fallback: the manifest must not carry template TODO placeholders.
+        self.assertNotIn("TODO_REPLACE", d["build"]["ai_model"])
         self.assertEqual(d["spatial"]["containers"][0]["id"], "MainPlanarWindow")
+        self.assertEqual(d["spatial"]["containers"][1]["id"], "spatialfiles_preview")
+        # The v1.0 scope decision is reflected in the description (no SMB claim).
+        self.assertIn("v1.0 不声明 INTERNET", d["app"]["description"])
 
 
 class ElfAndApkTests(unittest.TestCase):

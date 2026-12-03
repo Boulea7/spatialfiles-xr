@@ -7,20 +7,26 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.boulea7.spatialfiles.core.browse.BrowseRules
 import io.github.boulea7.spatialfiles.core.browse.FileQuery
+import io.github.boulea7.spatialfiles.core.browse.FileSource
 import io.github.boulea7.spatialfiles.core.i18n.CoreI18n
 import io.github.boulea7.spatialfiles.core.model.AppLocale
 import io.github.boulea7.spatialfiles.core.model.AppSettings
+import io.github.boulea7.spatialfiles.core.model.EntryKind
 import io.github.boulea7.spatialfiles.core.model.FileEntry
 import io.github.boulea7.spatialfiles.core.model.FileSort
 import io.github.boulea7.spatialfiles.core.model.FontScale
 import io.github.boulea7.spatialfiles.core.model.SourceAvailability
+import io.github.boulea7.spatialfiles.core.model.SourceConfig
+import io.github.boulea7.spatialfiles.core.model.SourceKind
 import io.github.boulea7.spatialfiles.core.model.SourceRuntime
 import io.github.boulea7.spatialfiles.core.model.SmbServerConfig
 import io.github.boulea7.spatialfiles.core.model.TransferDirection
+import io.github.boulea7.spatialfiles.core.model.TransferErrorCode
 import io.github.boulea7.spatialfiles.core.model.TransferState
 import io.github.boulea7.spatialfiles.core.model.TransferTask
 import io.github.boulea7.spatialfiles.core.path.FileNameValidation
 import io.github.boulea7.spatialfiles.core.path.PathUtils
+import io.github.boulea7.spatialfiles.core.persistence.PersistedSource
 import io.github.boulea7.spatialfiles.core.preview.PreviewKind
 import io.github.boulea7.spatialfiles.core.preview.TypeRouter
 import io.github.boulea7.spatialfiles.core.smb.FieldIssue
@@ -134,6 +140,8 @@ class FileCabinetController {
 
     fun popRoute(): Boolean {
         if (routeStack.size > 1) {
+            // 离开 SMB 表单路由时取消在途测试协程，避免旧协程回填新表单 / 并发写状态（评审 #10）。
+            if (routeStack.last() == CabinetRoute.SMB_FORM) cancelSmbTest()
             routeStack = routeStack.dropLast(1)
             return true
         }
@@ -141,12 +149,18 @@ class FileCabinetController {
     }
 
     fun backToBrowse() {
+        if (routeStack.last() == CabinetRoute.SMB_FORM) cancelSmbTest()
         routeStack = listOf(CabinetRoute.BROWSE)
     }
 
     // ------------------------------------------------------------------
     // 源导航
     // ------------------------------------------------------------------
+    /**
+     * 源运行时列表。默认是确定性夹具宇宙（JVM 截图 / 状态机测试与离线演示）；
+     * 生产 [hydrateProductionSources] 在 Application IO 加载 sources.json 后用真实
+     * SAF 来源整体替换；用户每次授权经 [onSafTreeResult] 按类型替换。
+     */
     var sources by mutableStateOf(CabinetFixtures.sources())
         private set
 
@@ -158,6 +172,47 @@ class FileCabinetController {
 
     private val fileSystem = FixtureFileSystem()
 
+    /** 夹具来源 → 内存文件系统适配器（截图 / JVM 测试 / 离线演示）。 */
+    private val fixtureSourceAdapters: Map<String, FileSource> = listOf(
+        CabinetFixtures.localSourceId(),
+        CabinetFixtures.gazedropSourceId(),
+        CabinetFixtures.usbSourceId(),
+        CabinetFixtures.smbSourceId(),
+    ).associateWith { FixtureFileSource(it, fileSystem) }
+
+    /** 真实 SAF 来源适配器（生产由 `platform/saf/SafFileSource` 工厂创建）。 */
+    private val realSources = LinkedHashMap<String, FileSource>()
+
+    /** 生产 / 测试注入的真实来源工厂；null 时 [onSafTreeResult] 只更新配置不挂适配器。 */
+    fun interface RealFileSourceFactory {
+        fun create(config: SourceConfig, rootSegments: List<String>): FileSource?
+    }
+
+    private var realSourceFactory: RealFileSourceFactory? = null
+
+    fun attachRealSourceFactory(factory: RealFileSourceFactory) {
+        realSourceFactory = factory
+    }
+
+    /** sources.json 落盘 sink（Application 注入原子写；JVM 测试为 no-op）。 */
+    private var sourcePersistenceSink: ((List<PersistedSource>) -> Unit)? = null
+
+    fun attachSourcePersistence(sink: (List<PersistedSource>) -> Unit) {
+        sourcePersistenceSink = sink
+    }
+
+    private fun persistSources() {
+        val records = sources.mapNotNull { PersistedSource.from(it.config) }
+        runCatching { sourcePersistenceSink?.invoke(records) }
+    }
+
+    /** 解析某来源 id 对应的 FileSource：真实 SAF 优先，其次夹具适配器。 */
+    private fun sourceFor(sourceId: String?): FileSource? {
+        if (sourceId == null) return null
+        realSources[sourceId]?.let { return it }
+        return fixtureSourceAdapters[sourceId]
+    }
+
     fun isSourceSelectable(runtime: SourceRuntime): Boolean =
         runtime.availability != SourceAvailability.UNPLUGGED
 
@@ -166,7 +221,7 @@ class FileCabinetController {
         val runtime = sources.firstOrNull { it.config.id == sourceId } ?: return
         if (!isSourceSelectable(runtime)) return
         activeSourceId = sourceId
-        crumbs = listOf(CrumbState(id = "root", name = runtime.config.title, path = ""))
+        crumbs = listOf(CrumbState(id = "root", name = SourceTitles.displayName(runtime.config, copy), path = ""))
         currentPath = ""
         searchQuery = ""
         browseError = null
@@ -175,42 +230,111 @@ class FileCabinetController {
         mutateSettings { it.copy(lastSourceId = sourceId, onboardingCompleted = true) }
     }
 
-    /** Application 载入设置后恢复上次来源（夹具来源仍在）。 */
+    /** Application 载入设置后恢复上次来源（夹具 / 持久化真实源均可匹配）。 */
     fun restoreLastSource() {
         val last = settings.lastSourceId ?: return
         if (sources.any { it.config.id == last && isSourceSelectable(it) }) selectSource(last)
     }
 
-    /** SAF 选择器返回（UI 切片：更新本地源配置并进入；真实列表由 SafSource 接入）。 */
-    fun onSafTreeResult(treeUri: String?) {
+    /**
+     * 生产启动恢复（SPEC §7 / 评审 #11）：用 sources.json 重建真实 SAF 来源，
+     * 并从主存储 Download 树授权派生固定 GazeDrop 收件箱（`Download/GazeDrop` 子目录）。
+     * 与默认夹具宇宙互斥；JVM 测试注入假 [RealFileSourceFactory] 后可断言重建结果。
+     */
+    fun hydrateProductionSources(persisted: List<PersistedSource>) {
+        realSources.clear()
+        val runtimes = ArrayList<SourceRuntime>()
+        var primaryDownloadUri: String? = null
+        persisted.forEach { record ->
+            val config = record.toConfig()
+            realSourceFactory?.create(config, emptyList())?.let { realSources[config.id] = it }
+            runtimes += SourceRuntime(config, SourceAvailability.READY)
+            if (config is SourceConfig.LocalTree && SourceTitles.isPrimaryDownloadTree(config.treeUri)) {
+                primaryDownloadUri = config.treeUri
+            }
+        }
+        val gazeConfig = SourceConfig.GazeDrop
+        if (primaryDownloadUri != null) {
+            val downloadConfig = SourceConfig.LocalTree(
+                treeUri = primaryDownloadUri,
+                title = copy.sourceTitleDownload,
+            )
+            // 授权树根就是 Download；GazeDrop 是其下的 GazeDrop 子目录。
+            realSourceFactory?.create(downloadConfig, listOf("GazeDrop"))
+                ?.let { realSources[gazeConfig.id] = it }
+        } else {
+            // 尚无授权：无 URI 的 SAF 源在访问时抛 SecurityException → 重授横幅状态机。
+            realSourceFactory?.create(gazeConfig, listOf("Download", "GazeDrop"))
+                ?.let { realSources[gazeConfig.id] = it }
+        }
+        runtimes += SourceRuntime(gazeConfig, SourceAvailability.READY)
+        sources = runtimes
+    }
+
+    /**
+     * SAF 目录树授权返回（LaunchActivity 已 takePersistableUriPermission 并解析文档名）。
+     *
+     * 按 tree document id 分类：`primary:*` 归 LocalTree（规范 Download 树走双语名），
+     * 其余卷 id（如 `1A2B-3C4D:`）归 UsbVolume。按稳定 [SourceConfig.id] upsert：
+     * 同一 tree 重复授权只更新一行；规范 Download 树的 URI 可能有编码差异
+     * （`primary:Download` vs `primary%3ADownload`），此时把同为规范 Download 的
+     * 旧 LocalTree 一并去重，避免旧「下载」源残留、新源在旧文件系统中无树而永久空白
+     * （评审 #11 确定性缺陷）。不同 U 盘卷 id 各自保留，sources.json 不丢其他卷。
+     */
+    fun onSafTreeResult(treeUri: String?, displayTitle: String? = null) {
         if (treeUri.isNullOrBlank()) {
             showToast(copy.statusSafCancelled)
             return
         }
-        val local = sources.firstOrNull { it.config is io.github.boulea7.spatialfiles.core.model.SourceConfig.LocalTree }
-        val updated = if (local != null) {
-            local.copy(
-                config = io.github.boulea7.spatialfiles.core.model.SourceConfig.LocalTree(
-                    treeUri = treeUri,
-                    title = "下载",
-                ),
-                availability = SourceAvailability.READY,
+        val volumeId = SourceTitles.volumeIdOfTree(treeUri)
+        val isPrimaryDownload = SourceTitles.isPrimaryDownloadTree(treeUri)
+        val config: SourceConfig = if (isPrimaryDownload || volumeId == "primary") {
+            SourceConfig.LocalTree(
+                treeUri = treeUri,
+                title = displayTitle?.takeIf { it.isNotBlank() } ?: copy.sourceTitleDownload,
             )
         } else {
-            SourceRuntime(
-                config = io.github.boulea7.spatialfiles.core.model.SourceConfig.LocalTree(treeUri, "下载"),
-                availability = SourceAvailability.READY,
+            SourceConfig.UsbVolume(
+                volumeId = volumeId?.takeIf { it.isNotBlank() } ?: treeUri.hashCode().toString(),
+                title = displayTitle?.takeIf { it.isNotBlank() } ?: copy.sourceTitleUsb,
+                treeUri = treeUri,
             )
         }
-        sources = sources.filterNot { it.config.id == updated.config.id } + updated
-        activeSourceId = updated.config.id
-        crumbs = listOf(CrumbState("root", updated.config.title, ""))
+        realSourceFactory?.create(config, emptyList())?.let { realSources[config.id] = it }
+        val staleIds = sources.filter { existing ->
+            existing.config.id == config.id ||
+                (config is SourceConfig.LocalTree &&
+                    existing.config is SourceConfig.LocalTree &&
+                    SourceTitles.isPrimaryDownloadTree(config.treeUri) &&
+                    SourceTitles.isPrimaryDownloadTree((existing.config as SourceConfig.LocalTree).treeUri))
+        }.map { it.config.id }.toSet()
+        sources = sources.filterNot { it.config.id in staleIds } +
+            SourceRuntime(config, SourceAvailability.READY)
+
+        if (config is SourceConfig.LocalTree && isPrimaryDownload) {
+            val gaze = SourceConfig.GazeDrop
+            realSourceFactory?.create(config, listOf("GazeDrop"))?.let { realSources[gaze.id] = it }
+            if (sources.none { it.config.id == gaze.id }) {
+                sources = sources + SourceRuntime(gaze, SourceAvailability.READY)
+            }
+        }
+
+        activeSourceId = config.id
+        crumbs = listOf(CrumbState(id = "root", name = SourceTitles.displayName(config, copy), path = ""))
         currentPath = ""
         searchQuery = ""
         browseError = null
+        contextMenuEntry = null
         loadCurrent()
-        mutateSettings { it.copy(lastSourceId = updated.config.id, onboardingCompleted = true) }
+        persistSources()
+        mutateSettings { it.copy(lastSourceId = config.id, onboardingCompleted = true) }
         showToast(copy.statusSafGranted)
+    }
+
+    /** 把当前活动来源的可用性写回运行时（授权失效 / 恢复）。 */
+    private fun setActiveAvailability(availability: SourceAvailability) {
+        val id = activeSourceId ?: return
+        sources = sources.map { if (it.config.id == id) it.copy(availability = availability) else it }
     }
 
     // ------------------------------------------------------------------
@@ -246,8 +370,24 @@ class FileCabinetController {
 
     fun loadCurrent() {
         val sourceId = activeSourceId ?: return
-        entries = fileSystem.children(sourceId, currentPath)
+        val source = sourceFor(sourceId)
         browseError = null
+        if (source == null) {
+            entries = emptyList()
+            return
+        }
+        try {
+            entries = source.children(currentPath)
+            setActiveAvailability(SourceAvailability.READY)
+        } catch (e: SecurityException) {
+            // SAF 持久授权被撤销 / 提供方变化：中文重授横幅 + 错误态，不崩溃、不影响其他源（F1-4）。
+            entries = emptyList()
+            setActiveAvailability(SourceAvailability.AUTHORIZATION_REQUIRED)
+            browseError = copy.errorLoadBody
+        } catch (e: Exception) {
+            entries = emptyList()
+            browseError = copy.errorLoadBody
+        }
     }
 
     fun setSearch(query: String) {
@@ -302,9 +442,9 @@ class FileCabinetController {
         routeStack = listOf(CabinetRoute.SETTINGS)
     }
 
-    /** 某来源根目录下的文件夹路径（复制/移动目标选择器；真实层改走 FileSource）。 */
+    /** 某来源根目录下的文件夹路径（复制/移动目标选择器；真实层走对应 FileSource）。 */
     fun rootFolderPaths(sourceId: String): List<String> =
-        fileSystem.children(sourceId, "").filter { it.isDirectory }.map { it.path }
+        sourceFor(sourceId)?.children("")?.filter { it.isDirectory }?.map { it.path }.orEmpty()
 
     /** 进入目录或打开文件（文件路由到预览 / 外部转交由 UI 层配合 actions）。 */
     fun enterEntry(entry: FileEntry) {
@@ -390,13 +530,18 @@ class FileCabinetController {
         dialog = CabinetDialog.CopyMove(entry, move)
     }
 
-    /** 重命名提交：返回领域校验结果；Valid 时已更新夹具树并刷新列表。 */
+    /** 重命名提交：返回领域校验结果；Valid 时已通过活动 FileSource 更新并刷新列表。 */
     fun submitRename(entry: FileEntry, rawName: String): FileNameValidation {
         val validation = PathUtils.validateFileName(rawName)
         if (validation !is FileNameValidation.Valid) return validation
         val sourceId = activeSourceId ?: return validation
+        val source = sourceFor(sourceId) ?: return validation
         val newName = rawName.trim()
-        fileSystem.rename(sourceId, entry, newName)
+        val succeeded = runCatching { source.rename(entry, newName) != null }.getOrDefault(false)
+        if (!succeeded) {
+            showToast(FilesI18n.format(copy.statusRenameFailedPattern, entry.name))
+            return validation
+        }
         loadCurrent()
         dialog = null
         showToast(copy.statusRenamed)
@@ -408,7 +553,13 @@ class FileCabinetController {
         val validation = PathUtils.validateFileName(rawName)
         if (validation !is FileNameValidation.Valid) return validation
         val sourceId = activeSourceId ?: return validation
-        fileSystem.createFolder(sourceId, parentPath, rawName.trim())
+        val source = sourceFor(sourceId) ?: return validation
+        val name = rawName.trim()
+        val created = runCatching { source.createFolder(parentPath, name) }.getOrNull()
+        if (created == null) {
+            showToast(FilesI18n.format(copy.statusCreateFailedPattern, name))
+            return validation
+        }
         loadCurrent()
         dialog = null
         showToast(copy.statusFolderCreated)
@@ -418,13 +569,22 @@ class FileCabinetController {
     /** 删除确认提交（UI 层在调用前播放破坏性触觉）。 */
     fun confirmDelete(entry: FileEntry) {
         val sourceId = activeSourceId ?: return
-        fileSystem.delete(sourceId, entry)
+        val source = sourceFor(sourceId) ?: return
+        val removed = runCatching { source.delete(entry) }.getOrDefault(false)
+        if (!removed) {
+            showToast(FilesI18n.format(copy.statusDeleteFailedPattern, entry.name))
+            return
+        }
         loadCurrent()
         dialog = null
         showToast(copy.statusDeleted)
     }
 
-    /** 复制 / 移动确认：建传输任务进 W2 列表（真实字节流由数据切片执行）。 */
+    /**
+     * 复制 / 移动确认：建传输任务进 W2 列表，并在应用级 IO 协程中经活动 [FileSource]
+     * 执行真实字节 / 文档操作（SAF 间走 DocumentFile 流复制；夹具宇宙走内存树复制），
+     * 进度经 [TransferQueue] 驱动 W2。任务不再由 UI 演示节拍自动完成（评审 Main.kt:111）。
+     */
     fun confirmCopyMove(
         entry: FileEntry,
         move: Boolean,
@@ -432,11 +592,7 @@ class FileCabinetController {
         targetPath: String,
         policy: NamePolicy,
     ): TransferTask {
-        val targetName = when (policy) {
-            NamePolicy.RENAME -> PathUtils.fileNameWithoutExtension(entry.name) + "-copy" +
-                PathUtils.extensionOf(entry.name).takeIf { it.isNotEmpty() }?.let { ".$it" }.orEmpty()
-            else -> entry.name
-        }
+        val targetName = resolveTargetName(entry, policy)
         val targetRef = if (targetPath.isEmpty()) "$targetSourceId/$targetName"
         else "$targetSourceId/$targetPath/$targetName"
         val task = TransferTask(
@@ -455,7 +611,83 @@ class FileCabinetController {
         refreshTransfers()
         dialog = null
         showToast(if (move) copy.statusMoveQueued else copy.statusCopyQueued)
+        executeCopyMove(task, entry, move, targetSourceId, targetPath, targetName, policy)
         return task
+    }
+
+    private fun resolveTargetName(entry: FileEntry, policy: NamePolicy): String = when (policy) {
+        NamePolicy.RENAME -> PathUtils.fileNameWithoutExtension(entry.name) + "-copy" +
+            PathUtils.extensionOf(entry.name).takeIf { it.isNotEmpty() }?.let { ".$it" }.orEmpty()
+        else -> entry.name
+    }
+
+    /**
+     * 执行一次复制 / 移动：QUEUED → RUNNING → COMPLETED/FAILED 全部经过 [TransferQueue]
+     * 状态机；取消由 W2 取消按钮把任务置 CANCELLED（MVP 复制协程不做协作中断，
+     * 夹具 / SAF 小文件瞬时完成；大文件流复制的取消探针在真实 TransferManager 切片接入）。
+     */
+    private fun executeCopyMove(
+        task: TransferTask,
+        entry: FileEntry,
+        move: Boolean,
+        targetSourceId: String,
+        targetPath: String,
+        targetName: String,
+        policy: NamePolicy,
+    ) {
+        ioScope.launch {
+            val now = System.currentTimeMillis()
+            transferQueue.beginTask(task.id, now)
+            refreshTransfers()
+            try {
+                val source = sourceFor(activeSourceId)
+                val target = sourceFor(targetSourceId)
+                if (source == null || target == null) {
+                    transferQueue.fail(task.id, TransferErrorCode.IO_ERROR, System.currentTimeMillis())
+                    refreshTransfers()
+                    return@launch
+                }
+                val targetRelative = if (targetPath.isEmpty()) targetName else "$targetPath/$targetName"
+                // 同名策略（夹具宇宙可直接判重；SAF 提供方的重名行为由适配器处理）。
+                if (target is FixtureFileSource) {
+                    val existing = fileSystem.findByPath(targetSourceId, targetRelative)
+                    if (existing != null) {
+                        when (policy) {
+                            NamePolicy.SKIP -> {
+                                transferQueue.complete(task.id, System.currentTimeMillis())
+                                refreshTransfers()
+                                return@launch
+                            }
+                            NamePolicy.OVERWRITE -> fileSystem.delete(targetSourceId, existing)
+                            NamePolicy.RENAME -> Unit // 目标名已带 -copy 后缀
+                        }
+                    }
+                }
+                val copied = source.copyTo(entry, target, targetPath, targetName) { done, total ->
+                    transferQueue.recordProgress(
+                        task.id,
+                        done.coerceAtMost(total.coerceAtLeast(1L)),
+                        System.currentTimeMillis(),
+                    )
+                    refreshTransfers()
+                }
+                if (!copied) {
+                    transferQueue.fail(task.id, TransferErrorCode.IO_ERROR, System.currentTimeMillis())
+                    refreshTransfers()
+                    return@launch
+                }
+                if (move) source.delete(entry)
+                transferQueue.complete(task.id, System.currentTimeMillis())
+                refreshTransfers()
+            } catch (e: SecurityException) {
+                transferQueue.fail(task.id, TransferErrorCode.PERMISSION_DENIED, System.currentTimeMillis())
+                refreshTransfers()
+                setActiveAvailability(SourceAvailability.AUTHORIZATION_REQUIRED)
+            } catch (e: Exception) {
+                transferQueue.fail(task.id, TransferErrorCode.IO_ERROR, System.currentTimeMillis())
+                refreshTransfers()
+            }
+        }
     }
 
     enum class NamePolicy { RENAME, OVERWRITE, SKIP }
@@ -486,6 +718,8 @@ class FileCabinetController {
 
     private var smbTestJob: Job? = null
     private val controllerScope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+    /** 真实文件复制 / 移动等阻塞 IO 任务的应用级作用域（传输语义跨路由存活，F7）。 */
+    private val ioScope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
     fun updateSmbForm(transform: (SmbForm) -> SmbForm) {
         smbForm = transform(smbForm)
@@ -521,8 +755,10 @@ class FileCabinetController {
         smbBusy = true
         smbAdvice = null
         smbSuccessShares = null
+        // 快照本次表单：协程结尾的结果探针 / 共享列表不得读取用户离开后重置的当前表单（评审 #10）。
+        val formSnapshot = smbForm
         smbTestJob = controllerScope.launch {
-            val endpoint = "${smbForm.host.trim()}:${SmbFormValidator.effectivePort(smbForm)}"
+            val endpoint = "${formSnapshot.host.trim()}:${SmbFormValidator.effectivePort(formSnapshot)}"
             smbStage = SmbConnectStage.TCP_CONNECT
             delay(420)
             smbStage = SmbConnectStage.NEGOTIATE
@@ -531,13 +767,13 @@ class FileCabinetController {
             delay(420)
             smbStage = SmbConnectStage.LIST_SHARES
             delay(420)
-            val error = simulateSmbOutcome(smbForm)
+            val error = simulateSmbOutcome(formSnapshot)
             if (error != null) {
                 smbAdvice = SmbErrorAdvisor.advise(error, locale)
                 smbSuccessShares = null
             } else {
                 val shares = listOf(
-                    smbForm.share.trim().ifBlank { "share" },
+                    formSnapshot.share.trim().ifBlank { "share" },
                     "公共",
                     "media",
                 ).distinct()
@@ -550,9 +786,14 @@ class FileCabinetController {
         return true
     }
 
-    fun cancelSmbTest() {
+    /** 仅取消在途测试协程并清 Job 引用（路由离开 / 表单重置时调用）。 */
+    private fun cancelSmbTestJob() {
         smbTestJob?.cancel()
         smbTestJob = null
+    }
+
+    fun cancelSmbTest() {
+        cancelSmbTestJob()
         smbBusy = false
         smbStage = null
     }
@@ -643,6 +884,8 @@ class FileCabinetController {
     }
 
     private fun resetSmbForm() {
+        // 重置 / 重新添加时取消旧测试协程，避免旧结果写入新表单（评审 #10）。
+        cancelSmbTestJob()
         smbEditingId = null
         smbForm = SmbForm(portText = SmbFormValidator.DEFAULT_PORT.toString())
         smbIssues = emptyList()
@@ -678,8 +921,16 @@ class FileCabinetController {
         private set
     var previewWindowOpen by mutableStateOf(false)
         private set
+    /** 外部 Intent（GazeDrop / 分享面板）请求打开 W2 的计数；W1 根组合观察后调 navigator。 */
+    var openWindowTick by mutableIntStateOf(0)
+        private set
     var imageZoom by mutableFloatStateOf(1f)
     var imageRotationDegrees by mutableIntStateOf(0)
+        private set
+    /** 图片内容层平移（像素）；只作用于图片层，文件名 / 信息行不随手势变换（评审 PreviewWindow）。 */
+    var imagePanX by mutableFloatStateOf(0f)
+        private set
+    var imagePanY by mutableFloatStateOf(0f)
         private set
     var pdfPage by mutableIntStateOf(1)
         private set
@@ -709,6 +960,8 @@ class FileCabinetController {
         previewWindowOpen = true
         imageZoom = 1f
         imageRotationDegrees = 0
+        imagePanX = 0f
+        imagePanY = 0f
         pdfZoom = 1f
         pdfPage = 1
         pdfPageCount = if (entry.name.contains("30")) 30 else 12
@@ -747,6 +1000,8 @@ class FileCabinetController {
         zipExpanded = emptySet()
         imageZoom = 1f
         imageRotationDegrees = 0
+        imagePanX = 0f
+        imagePanY = 0f
         pdfPage = 1
         pdfZoom = 1f
     }
@@ -770,9 +1025,18 @@ class FileCabinetController {
         imageZoom = (imageZoom * factor).coerceIn(0.5f, 4f)
     }
 
+    /** 手势拖拽累加平移（像素，仅图片内容层使用）。 */
+    fun panImageBy(dxPx: Float, dyPx: Float) {
+        imagePanX += dxPx
+        imagePanY += dyPx
+    }
+
+    /** 工具栏「复位」：缩放 / 旋转 / 平移全部归零（评审 minor：平移此前不复位）。 */
     fun resetImageView() {
         imageZoom = 1f
         imageRotationDegrees = 0
+        imagePanX = 0f
+        imagePanY = 0f
     }
 
     fun rotateImage() {
@@ -797,6 +1061,52 @@ class FileCabinetController {
 
     fun toggleZipNode(path: String) {
         zipExpanded = if (path in zipExpanded) zipExpanded - path else zipExpanded + path
+    }
+
+    /**
+     * ZIP 文件节点整行 / 「预览」动作（评审 PreviewWindow #8）：把条目合成 [FileEntry]
+     * 走统一类型路由在 W2 内打开（图片 / PDF / 文本内置舞台）。真实 ZIP 字节读取与
+     * 「提取到 cache/zip 后预览」由 Commons Compress 数据切片接入；当前树来自确定性夹具。
+     */
+    fun previewZipEntry(node: ZipTreeNode) {
+        val info = node.entry ?: return
+        val entry = FileEntry(
+            id = "zip-entry::${node.path}",
+            name = node.name,
+            path = node.path,
+            kind = EntryKind.FILE,
+            sizeBytes = info.sizeBytes,
+            mimeHint = null,
+            sourceKind = SourceKind.LOCAL_TREE,
+        )
+        openPreview(entry, siblings = listOf(entry))
+    }
+
+    /** ZIP 文件节点「提取」动作：单条目提取并给出反馈（真实解压在数据切片执行）。 */
+    fun extractZipEntry(node: ZipTreeNode) {
+        if (node.entry == null) return
+        showToast(FilesI18n.format(copy.zipEntryExtractedPattern, node.name))
+    }
+
+    /**
+     * 外部 VIEW / SEND Intent 解析出的 content URI（GazeDrop / 系统分享「用空间文件柜打开」，
+     * SPEC F5 路径 B / 评审 Manifest #15）：登记为一次性预览会话并请求打开 W2。
+     * URI 的临时读授权由系统 Intent 授予；冷 / 热启动都经本入口。
+     */
+    fun openIncomingUri(uriString: String, displayName: String?, sizeBytes: Long, mime: String?) {
+        val fallbackName = uriString.substringAfterLast('/').substringAfterLast(':').takeLast(48)
+        val name = displayName?.takeIf { it.isNotBlank() } ?: fallbackName.ifBlank { "shared-file" }
+        val entry = FileEntry(
+            id = uriString,
+            name = name,
+            path = name,
+            kind = EntryKind.FILE,
+            sizeBytes = sizeBytes.coerceAtLeast(0L),
+            mimeHint = mime,
+            sourceKind = SourceKind.GAZEDROP,
+        )
+        openPreview(entry, siblings = listOf(entry))
+        openWindowTick += 1
     }
 
     /** ZIP「全部解压到…」SAF 目标选择返回（真实解压在 Day7 数据切片执行）。 */

@@ -59,6 +59,7 @@ import io.github.boulea7.spatialfiles.state.FileCabinetController
 import io.github.boulea7.spatialfiles.state.FilesActions
 import io.github.boulea7.spatialfiles.tokens.SpatialTokens
 import io.github.boulea7.spatialfiles.tokens.spatialGlassSurface
+import com.pico.spatial.ui.foundation.hover.spatialHoverEffect
 
 /**
  * W1 内 SMB 中文连接表单路由（SPEC F3 / §4.1-7~9）：三步图示、全字段中文、
@@ -66,13 +67,17 @@ import io.github.boulea7.spatialfiles.tokens.spatialGlassSurface
  * 成功共享勾选与已保存服务器列表。纯 Compose 路由，不是新窗口。
  */
 @Composable
-internal fun SmbFormScreen(controller: FileCabinetController, actions: FilesActions) {
+internal fun SmbFormScreen(
+    controller: FileCabinetController,
+    actions: FilesActions,
+    initialScroll: Int = 0,
+) {
     val copy = controller.copy
     val core = CoreI18n.forLocale(controller.locale)
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState(initial = initialScroll)),
         verticalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
     ) {
         SubRouteHeader(title = copy.smbRouteTitle, subtitle = copy.smbRouteSubtitle, backLabel = copy.smbBack, onBack = {
@@ -80,7 +85,7 @@ internal fun SmbFormScreen(controller: FileCabinetController, actions: FilesActi
             controller.backToBrowse()
         })
 
-        StepGuideRow(copy)
+        StepGuideRow(copy, opaque = controller.opaqueSurfaces)
 
         FormCard(controller, actions, core)
 
@@ -91,22 +96,22 @@ internal fun SmbFormScreen(controller: FileCabinetController, actions: FilesActi
 }
 
 @Composable
-private fun StepGuideRow(copy: io.github.boulea7.spatialfiles.i18n.FilesCopy) {
+private fun StepGuideRow(copy: io.github.boulea7.spatialfiles.i18n.FilesCopy, opaque: Boolean) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
     ) {
-        StepCard("1", copy.smbStep1Title, copy.smbStep1Body, Modifier.weight(1f))
-        StepCard("2", copy.smbStep2Title, copy.smbStep2Body, Modifier.weight(1f))
-        StepCard("3", copy.smbStep3Title, copy.smbStep3Body, Modifier.weight(1f))
+        StepCard("1", copy.smbStep1Title, copy.smbStep1Body, Modifier.weight(1f), opaque)
+        StepCard("2", copy.smbStep2Title, copy.smbStep2Body, Modifier.weight(1f), opaque)
+        StepCard("3", copy.smbStep3Title, copy.smbStep3Body, Modifier.weight(1f), opaque)
     }
 }
 
 @Composable
-private fun StepCard(number: String, title: String, body: String, modifier: Modifier = Modifier) {
+private fun StepCard(number: String, title: String, body: String, modifier: Modifier = Modifier, opaque: Boolean) {
     Column(
         modifier = modifier
-            .spatialGlassSurface(shape = RoundedCornerShape(SpatialTokens.RadiusPanel), fill = SpatialTokens.GlassCard)
+            .spatialGlassSurface(shape = RoundedCornerShape(SpatialTokens.RadiusPanel), fill = SpatialTokens.GlassCard, opaque = opaque)
             .padding(SpatialTokens.CardPadding),
         verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
     ) {
@@ -125,7 +130,7 @@ private fun StepCard(number: String, title: String, body: String, modifier: Modi
 }
 
 @Composable
-private fun FormCard(controller: FileCabinetController, actions: FilesActions, core: CoreCopy) {
+internal fun FormCard(controller: FileCabinetController, actions: FilesActions, core: CoreCopy) {
     val copy = controller.copy
     val form = controller.smbForm
     var passwordVisible by remember { mutableStateOf(false) }
@@ -136,7 +141,11 @@ private fun FormCard(controller: FileCabinetController, actions: FilesActions, c
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .spatialGlassSurface(shape = RoundedCornerShape(SpatialTokens.RadiusWindow), fill = SpatialTokens.GlassWindow)
+            .spatialGlassSurface(
+                shape = RoundedCornerShape(SpatialTokens.RadiusWindow),
+                fill = SpatialTokens.GlassWindow,
+                opaque = controller.opaqueSurfaces,
+            )
             .padding(SpatialTokens.SectionGap),
         verticalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
     ) {
@@ -148,6 +157,7 @@ private fun FormCard(controller: FileCabinetController, actions: FilesActions, c
                 placeholder = copy.smbFieldHostHint,
                 error = hostIssues.firstOrNull()?.let { smbIssueMessage(it, core) },
                 modifier = Modifier.weight(1f),
+                opaque = controller.opaqueSurfaces,
                 errorAction = if (hostIssues.any { it.code == SmbIssueCode.HOST_FULL_WIDTH_PERIOD }) {
                     {
                         FilesButton(
@@ -165,6 +175,7 @@ private fun FormCard(controller: FileCabinetController, actions: FilesActions, c
                 placeholder = "445",
                 error = portIssues.firstOrNull()?.let { smbIssueMessage(it, core) },
                 modifier = Modifier.width(150.dp),
+                opaque = controller.opaqueSurfaces,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
         }
@@ -176,6 +187,7 @@ private fun FormCard(controller: FileCabinetController, actions: FilesActions, c
                 placeholder = copy.smbFieldShareHint,
                 error = shareIssues.firstOrNull()?.let { smbIssueMessage(it, core) },
                 modifier = Modifier.weight(1f),
+                opaque = controller.opaqueSurfaces,
             )
             SmbField(
                 label = copy.smbFieldRemark,
@@ -183,6 +195,7 @@ private fun FormCard(controller: FileCabinetController, actions: FilesActions, c
                 onValueChange = { value -> controller.updateSmbForm { form -> form.copy(remark = value) } },
                 placeholder = copy.smbFieldRemarkHint,
                 modifier = Modifier.weight(1f),
+                opaque = controller.opaqueSurfaces,
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin), verticalAlignment = Alignment.Top) {
@@ -192,6 +205,7 @@ private fun FormCard(controller: FileCabinetController, actions: FilesActions, c
                 onValueChange = { value -> controller.updateSmbForm { form -> form.copy(username = value) } },
                 placeholder = copy.smbFieldUsernameHint,
                 modifier = Modifier.weight(1f),
+                opaque = controller.opaqueSurfaces,
                 leadingIcon = PicoIcons.Outlined.Lock,
             )
             SmbField(
@@ -200,6 +214,7 @@ private fun FormCard(controller: FileCabinetController, actions: FilesActions, c
                 onValueChange = { value -> controller.updateSmbForm { form -> form.copy(domain = value) } },
                 placeholder = copy.smbFieldDomainHint,
                 modifier = Modifier.weight(1f),
+                opaque = controller.opaqueSurfaces,
             )
         }
         SmbField(
@@ -208,6 +223,7 @@ private fun FormCard(controller: FileCabinetController, actions: FilesActions, c
             onValueChange = { value -> controller.updateSmbForm { form -> form.copy(password = value) } },
             placeholder = copy.smbFieldPasswordHint,
             modifier = Modifier.fillMaxWidth(),
+            opaque = controller.opaqueSurfaces,
             leadingIcon = PicoIcons.Outlined.Lock,
             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -226,28 +242,29 @@ private fun FormCard(controller: FileCabinetController, actions: FilesActions, c
             horizontalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // busy 时主按钮禁用并在按钮内显示 spinner + 「正在测试连接…」；
+            // 取消语义只属于独立的「取消测试」按钮，避免注视误触把主操作变成取消（评审 #6）。
             FilesButton(
                 text = if (controller.smbBusy) copy.smbTesting else copy.smbTest,
                 onClick = {
-                    if (controller.smbBusy) {
-                        actions.close()
-                        controller.cancelSmbTest()
-                    } else {
-                        actions.commit()
-                        controller.startSmbTest()
-                    }
+                    actions.commit()
+                    controller.startSmbTest()
                 },
-                tone = if (controller.smbBusy) FilesTone.SECONDARY else FilesTone.PRIMARY,
+                tone = FilesTone.PRIMARY,
+                enabled = !controller.smbBusy,
                 leadingIcon = if (controller.smbBusy) null else PicoIcons.Outlined.Wifi,
+                leadingContent = if (controller.smbBusy) {
+                    { BusySpinner(reduceMotion = controller.reduceMotion, sizeDp = 22) }
+                } else null,
                 modifier = Modifier.widthIn(min = 220.dp),
             )
             if (controller.smbBusy) {
                 FilesButton(
                     text = copy.smbCancelTest,
                     onClick = { actions.close(); controller.cancelSmbTest() },
-                    tone = FilesTone.GHOST,
+                    tone = FilesTone.SECONDARY,
+                    leadingIcon = FilesIcons.Close,
                 )
-                BusySpinner()
             }
             Spacer(Modifier.weight(1f))
             FilesButton(
@@ -280,15 +297,18 @@ private fun SmbField(
     errorAction: @Composable (() -> Unit)? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    opaque: Boolean = false,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, fontSize = SpatialTokens.BodySmSize, fontWeight = SpatialTokens.StrongWeight, color = SpatialTokens.TextSecondary)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = SpatialTokens.InputMinHeight)
                 .spatialGlassSurface(
                     shape = RoundedCornerShape(SpatialTokens.RadiusControl),
                     fill = SpatialTokens.GlassInput,
+                    opaque = opaque,
                 )
                 .padding(horizontal = SpatialTokens.Space4, vertical = SpatialTokens.Space2),
             verticalAlignment = Alignment.CenterVertically,
@@ -319,8 +339,21 @@ private fun SmbField(
     }
 }
 
+/**
+ * 连接中旋转指示。「减弱动效」开启时停用无限旋转，渲染静态图标（设置开关不再是空操作，
+ * 评审 Settings #3）；其余过渡动画在本仓只有该无限动画与系统按钮内部按压态。
+ */
 @Composable
-private fun BusySpinner() {
+private fun BusySpinner(reduceMotion: Boolean, sizeDp: Int = 28) {
+    if (reduceMotion) {
+        Icon(
+            FilesIcons.CircularArrow,
+            contentDescription = null,
+            tint = SpatialTokens.AccentSurface,
+            modifier = Modifier.size(sizeDp.dp),
+        )
+        return
+    }
     val transition = rememberInfiniteTransition(label = "smbStageSpin")
     val rotation by transition.animateFloat(
         initialValue = 0f,
@@ -332,7 +365,7 @@ private fun BusySpinner() {
         FilesIcons.CircularArrow,
         contentDescription = null,
         tint = SpatialTokens.AccentSurface,
-        modifier = Modifier.size(28.dp).rotate(rotation),
+        modifier = Modifier.size(sizeDp.dp).rotate(rotation),
     )
 }
 
@@ -351,7 +384,11 @@ internal fun StageAndResult(controller: FileCabinetController, actions: FilesAct
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .spatialGlassSurface(shape = RoundedCornerShape(SpatialTokens.RadiusPanel), fill = SpatialTokens.GlassCard)
+                .spatialGlassSurface(
+                    shape = RoundedCornerShape(SpatialTokens.RadiusPanel),
+                    fill = SpatialTokens.GlassCard,
+                    opaque = controller.opaqueSurfaces,
+                )
                 .padding(SpatialTokens.CardPadding),
             verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
         ) {
@@ -398,22 +435,59 @@ internal fun StageAndResult(controller: FileCabinetController, actions: FilesAct
 
     val advice = controller.smbAdvice
     if (advice != null) {
+        // 稳定错误码默认收起在「诊断详情」里，面向评委 / 用户只展示完整中文建议（评审 #18）。
+        var showDiagnostics by remember(advice) { mutableStateOf(false) }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .spatialGlassSurface(shape = RoundedCornerShape(SpatialTokens.RadiusWindow), fill = SpatialTokens.DangerSurface)
+                .spatialGlassSurface(
+                    shape = RoundedCornerShape(SpatialTokens.RadiusWindow),
+                    fill = SpatialTokens.DangerSurface,
+                    opaque = controller.opaqueSurfaces,
+                )
                 .padding(SpatialTokens.SectionGap),
             verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space3),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space3)) {
                 Icon(FilesIcons.Warning, contentDescription = null, tint = SpatialTokens.DangerInk, modifier = Modifier.size(28.dp))
                 Text(advice.headline, modifier = Modifier.weight(1f), fontSize = SpatialTokens.TitleSmSize, fontWeight = SpatialTokens.StrongWeight, color = SpatialTokens.DangerInk)
-                Text(advice.code, fontSize = SpatialTokens.CaptionSize, color = SpatialTokens.DangerInk)
             }
             advice.steps.forEachIndexed { index, step ->
                 Row(horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space3)) {
                     Text("${index + 1}.", fontSize = SpatialTokens.BodySmSize, fontWeight = SpatialTokens.StrongWeight, color = SpatialTokens.DangerInk)
                     Text(step, modifier = Modifier.weight(1f), fontSize = SpatialTokens.BodySmSize, fontWeight = SpatialTokens.RegularWeight, color = SpatialTokens.TextPrimary)
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .heightIn(min = SpatialTokens.HitMin)
+                    .clip(RoundedCornerShape(SpatialTokens.RadiusControl))
+                    .spatialHoverEffect()
+                    .clickable(role = Role.Button, onClickLabel = copy.smbDiagnosticDetails) {
+                        showDiagnostics = !showDiagnostics
+                    }
+                    .padding(horizontal = SpatialTokens.Space2),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
+            ) {
+                Text(
+                    copy.smbDiagnosticDetails,
+                    fontSize = SpatialTokens.BodySmSize,
+                    fontWeight = SpatialTokens.StrongWeight,
+                    color = SpatialTokens.DangerInk,
+                )
+                Icon(
+                    if (showDiagnostics) FilesIcons.ChevronDown else FilesIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = SpatialTokens.DangerInk,
+                    modifier = Modifier.size(18.dp),
+                )
+                if (showDiagnostics) {
+                    Text(
+                        FilesI18nFormat(copy.smbDiagnosticCodePattern, advice.code),
+                        fontSize = SpatialTokens.CaptionSize,
+                        color = SpatialTokens.DangerInk,
+                    )
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin)) {
@@ -438,7 +512,11 @@ internal fun StageAndResult(controller: FileCabinetController, actions: FilesAct
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .spatialGlassSurface(shape = RoundedCornerShape(SpatialTokens.RadiusWindow), fill = SpatialTokens.OkSurface)
+                .spatialGlassSurface(
+                    shape = RoundedCornerShape(SpatialTokens.RadiusWindow),
+                    fill = SpatialTokens.OkSurface,
+                    opaque = controller.opaqueSurfaces,
+                )
                 .padding(SpatialTokens.SectionGap),
             verticalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
         ) {
@@ -456,8 +534,10 @@ internal fun StageAndResult(controller: FileCabinetController, actions: FilesAct
                             .spatialGlassSurface(
                                 shape = RoundedCornerShape(SpatialTokens.RadiusPill),
                                 fill = if (selected) SpatialTokens.OkStrong else SpatialTokens.GlassCard,
+                                opaque = controller.opaqueSurfaces,
                             )
                             .clip(RoundedCornerShape(SpatialTokens.RadiusPill))
+                            .spatialHoverEffect()
                             .clickable(role = Role.Button) { controller.chooseSmbShare(share) }
                             .padding(horizontal = SpatialTokens.Space5),
                         contentAlignment = Alignment.Center,
@@ -472,12 +552,16 @@ internal fun StageAndResult(controller: FileCabinetController, actions: FilesAct
 }
 
 @Composable
-private fun SavedServersCard(controller: FileCabinetController, actions: FilesActions) {
+internal fun SavedServersCard(controller: FileCabinetController, actions: FilesActions) {
     val copy = controller.copy
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .spatialGlassSurface(shape = RoundedCornerShape(SpatialTokens.RadiusWindow), fill = SpatialTokens.GlassWindow)
+            .spatialGlassSurface(
+                shape = RoundedCornerShape(SpatialTokens.RadiusWindow),
+                fill = SpatialTokens.GlassWindow,
+                opaque = controller.opaqueSurfaces,
+            )
             .padding(SpatialTokens.SectionGap),
         verticalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
     ) {
@@ -497,7 +581,11 @@ private fun SavedServerRow(server: SmbServerConfig, controller: FileCabinetContr
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .spatialGlassSurface(shape = RoundedCornerShape(SpatialTokens.RadiusPanel), fill = SpatialTokens.GlassCard)
+            .spatialGlassSurface(
+                shape = RoundedCornerShape(SpatialTokens.RadiusPanel),
+                fill = SpatialTokens.GlassCard,
+                opaque = controller.opaqueSurfaces,
+            )
             .padding(SpatialTokens.Space4),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),

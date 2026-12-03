@@ -350,6 +350,48 @@ class PosterCompositionTests(unittest.TestCase):
 
 
 @unittest.skipUnless(HAS_PIL, "Pillow 未安装；按 store/README.md 建 .venv 并安装 pillow 后运行")
+class BrandingTests(unittest.TestCase):
+    """评审 #1/#13：海报默认品牌必须是 SpatialFiles，不得残留 VibeLab Starter / Hello Space。"""
+
+    def test_default_branding_is_spatialfiles(self) -> None:
+        self.assertIn("SPATIALFILES", mp.DEFAULT_BRAND_BADGE)
+        self.assertIn("空间文件柜", mp.DEFAULT_BRAND_BADGE)
+        self.assertTrue(mp.DEFAULT_REPO_URL.rstrip("/").endswith("github.com/Boulea7/spatialfiles-xr"))
+        self.assertIn("spatialfiles-xr", mp.DEFAULT_FOOTER)
+        for stale in ("VIBELAB", "VibeLab Starter", "vibelab-starter", "Hello Space", "你好，空间"):
+            self.assertNotIn(stale, mp.DEFAULT_BRAND_BADGE)
+            self.assertNotIn(stale, mp.DEFAULT_FOOTER)
+            self.assertNotIn(stale, mp.DEFAULT_FRAME_CAPTION)
+
+    def test_footer_derived_from_repo_url(self) -> None:
+        footer = mp.footer_from_repo_url("https://github.com/Boulea7/spatialfiles-xr/")
+        self.assertTrue(footer.startswith("github.com/Boulea7/spatialfiles-xr"))
+        self.assertNotIn("https://", footer)
+
+    def test_feature_chips_match_v1_scope_and_exclude_smb(self) -> None:
+        joined = " ".join(mp.DEFAULT_FEATURE_CHIPS)
+        for required in ("SAF", "GazeDrop", "USB", "双语"):
+            self.assertIn(required, joined)
+        # SMB 已按 §4.2 回退到 v1.1：v1.0 海报不得宣传 SMB/NAS。
+        self.assertNotIn("SMB", joined)
+        self.assertNotIn("NAS", joined)
+
+    def test_default_poster_renders_spatial_brand_with_contrast_log(self) -> None:
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            poster = mp.make_wide_poster(
+                None, None, "空间文件柜", "SpatialFiles",
+                "SAF 授权访问 · U 盘 · GazeDrop · 预览 · 中英双语",
+            )
+        output = buf.getvalue()
+        self.assertEqual(poster.size, (mp.W, mp.H))
+        self.assertIn("top brand badge", output)
+        self.assertIn("frame caption pill", output)
+        # 默认徽章/胶囊都用 ACCENT（白字 5.18:1），不应触发压暗路径。
+        self.assertIn("top brand badge: #FFFFFF text on #2E5BFF = 5.18:1 (>= 4.5) OK", output)
+
+
+@unittest.skipUnless(HAS_PIL, "Pillow 未安装；按 store/README.md 建 .venv 并安装 pillow 后运行")
 class PosterCliTests(unittest.TestCase):
     def test_cli_generates_assets_and_prints_contrast(self) -> None:
         with tempfile.TemporaryDirectory(prefix="make-poster-cli-") as tmp:

@@ -162,6 +162,29 @@ class TransferQueue(
         return claimed
     }
 
+    /**
+     * 直接启动指定任务（控制器为单次复制/移动建立的执行协程使用）：
+     * 校验 QUEUED → RUNNING 合法迁移与串行组约束，返回更新后的任务；
+     * 任务不存在或状态不可启动时返回 null。
+     */
+    @Synchronized
+    fun beginTask(id: String, nowMs: Long): TransferTask? {
+        val candidate = tasks[id] ?: return null
+        if (candidate.state != TransferState.QUEUED) return candidate
+        val group = candidate.serialGroup
+        if (group != null && running().any { it.serialGroup == group }) return null
+        TransferStateMachine.requireTransition(candidate.state, TransferState.RUNNING)
+        val started = candidate.copy(
+            state = TransferState.RUNNING,
+            errorCode = TransferErrorCode.NONE,
+            startedAtEpochMs = candidate.startedAtEpochMs ?: nowMs,
+            updatedAtEpochMs = nowMs,
+        )
+        tasks[id] = started
+        meters[id]?.start(candidate.bytesDone, nowMs)
+        return started
+    }
+
     /** 更新进度并刷新平滑速度；非 RUNNING 任务原样返回。 */
     @Synchronized
     fun recordProgress(id: String, bytesDone: Long, nowMs: Long): TransferTask? {

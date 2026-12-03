@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  FileProvider 暴露面（SPEC §10）：只允许把以下两个私有子目录以 content:// 交出，
+  不暴露 filesDir 根、cache 根或任何 SAF 授权树。
+  - cache/shared/   交外部播放器 / 选择器的文件桥
+  - spatialfiles/transfers/  下载 / 传输完成文件（filesDir 下）
+-->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path
+        name="cache_shared"
+        path="shared/" />
+    <files-path
+        name="spatial_transfers"
+        path="spatialfiles/transfers/" />
+</paths>
