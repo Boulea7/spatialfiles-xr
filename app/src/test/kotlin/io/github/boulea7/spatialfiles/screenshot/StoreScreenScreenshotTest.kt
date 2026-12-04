@@ -63,6 +63,8 @@ import java.io.FileInputStream
  *   real-error-zh.png              browse load error state with retry + reselect CTAs;
  *                                  taller 1120x760dp focus frame -> 2240x1520 so both buttons fit
  *   real-info-dialog-zh.png        file info dialog with localized source/type labels
+ *   real-delete-confirm-zh.png     destructive delete confirm modal; default focus on Cancel
+ *                                  (initialFocusRequester; PICO Compose fork has no focusGroup)
  *   real-settings-zh.png / -en.png settings scrolled to feedback + about sections
  *   real-settings-display-zh.png settings scrolled to the display/a11y section
  *                                (reduce transparency / font size / reduce motion)
@@ -200,6 +202,14 @@ class StoreScreenScreenshotTest {
     @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
     fun realInfoDialogChinese() {
         captureMain("real-info-dialog-zh.png", StoreScreenFixtures.infoDialog())
+    }
+
+    @Test
+    @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
+    fun realDeleteConfirmChinese() {
+        // Item 4：破坏性删除确认模态——标题 / 正文（含文件名）/ 取消（默认焦点）/
+        // 红色删除确认同框；标准 W1 2240x1360 尺寸门禁由 captureMain 断言。
+        captureMain("real-delete-confirm-zh.png", StoreScreenFixtures.deleteConfirm())
     }
 
     @Test

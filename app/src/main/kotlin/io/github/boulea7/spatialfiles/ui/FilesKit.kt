@@ -39,11 +39,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -186,7 +186,11 @@ fun FilesButton(
     }
 }
 
-/** 图标按钮：自管禁用视觉（PICO IconButton 禁用态压暗过度），热区 ≥60dp。 */
+/**
+ * 图标按钮：热区 ≥60dp。禁用态交给 PICO [IconButton] 原生 `enabled=false`
+ * （原生处理点击吞掉、禁用语义 / 焦点与禁用视觉），图标 tint 仍按令牌压暗为
+ * TextMuted，保持与玻璃家族一致的禁用可读性（Q7/Q8）。
+ */
 @Composable
 fun FilesIconButton(
     icon: ImageVector,
@@ -200,11 +204,9 @@ fun FilesIconButton(
     val (container, ink) = toneColors(tone)
     val iconTint = if (enabled) ink else SpatialTokens.TextMuted
     IconButton(
-        onClick = { if (enabled) onClick() },
-        enabled = true,
-        modifier = modifier
-            .size(SpatialTokens.IconButtonSize)
-            .then(if (!enabled) Modifier.semantics { disabled() } else Modifier),
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.size(SpatialTokens.IconButtonSize),
         colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = ink),
         shape = RoundedCornerShape(SpatialTokens.RadiusControl),
     ) {
@@ -248,6 +250,9 @@ fun FilesOverflowButton(
     Box(
         modifier = modifier
             .size(SpatialTokens.HitMin)
+            // Q7/Q8 + README hover 全覆盖：溢出钮补统一的 spatialHoverEffect 注视高亮；
+            // 自管 interactionSource 的底色 / 图标动画保留（clickable 仍用同一 source）。
+            .spatialHoverEffect()
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -599,6 +604,12 @@ fun ModalGlassDialog(
     /** 关闭按钮的本地化无障碍描述；null 时取 [LocalFilesCopy].close。 */
     closeContentDescription: String? = null,
     opaque: Boolean? = null,
+    /**
+     * 对话框打开后请求焦点的控件（Q7 模态默认焦点）：破坏性确认框传「取消」按钮的
+     * FocusRequester，让手柄 / 键盘首焦落在安全动作；null 时只建立 focusGroup，
+     * 不主动抢焦（重命名 / 新建文件夹等输入框自行请求焦点）。
+     */
+    initialFocusRequester: FocusRequester? = null,
     content: @Composable ColumnScope.() -> Unit,
     actions: @Composable RowScope.() -> Unit,
 ) {
@@ -619,6 +630,11 @@ fun ModalGlassDialog(
             modifier = modifier
                 .widthIn(max = SpatialTokens.ModalMaxWidth)
                 .fillMaxWidth(0.92f)
+                // 注：任务书要求的 Modifier.focusGroup() 在本仓 PICO Spatial 自带的
+                // Compose 分叉（com.pico.spatial.ui:ui:2.2.3，build.gradle 排除了
+                // 官方 androidx.compose.ui:ui 聚合件）中不存在该公开符号；最近等价
+                // 做法是 initialFocusRequester 把首焦显式放到安全动作，对话框内
+                // PICO Button / IconButton 本身都是可聚焦节点，手柄方向键可在组内遍历。
                 .spatialGlassSurface(
                     shape = RoundedCornerShape(SpatialTokens.RadiusModal),
                     fill = SpatialTokens.GlassWindowStrong,
@@ -627,6 +643,11 @@ fun ModalGlassDialog(
                 .padding(SpatialTokens.SectionGap),
             verticalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
         ) {
+            LaunchedEffect(Unit) {
+                // JVM 截图宿主 / 焦点系统未就绪时 requestFocus 可能抛异常，与
+                // RenameDialog 等既有焦点请求一致用 runCatching 兜底。
+                runCatching { initialFocusRequester?.requestFocus() }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = title,

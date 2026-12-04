@@ -170,6 +170,16 @@ object StoreScreenFixtures {
         requestInfo(pdf)
     }
 
+    /**
+     * 破坏性删除确认对话框焦点画面（Item 4）：W1 柜体 + 删除确认模态，
+     * 「取消」按钮持有 initialFocusRequester（默认焦点在安全动作）。
+     * 输出 real-delete-confirm-zh.png（标准 W1 2240×1360 门禁）。
+     */
+    fun deleteConfirm(): FileCabinetController = cabinet().apply {
+        val target = entries.first { it.name == "README.md" }
+        requestDeleteConfirm(target)
+    }
+
     fun smbAdvice(error: SmbConnectError = SmbConnectError.TCP_UNREACHABLE_OR_TIMEOUT): FileCabinetController =
         newController().apply {
             updateSmbForm { it.copy(host = "nas-timeout.demo", share = "公共") }

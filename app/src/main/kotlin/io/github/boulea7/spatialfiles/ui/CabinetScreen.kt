@@ -1377,9 +1377,14 @@ private fun CabinetOverlays(controller: FileCabinetController, actions: FilesAct
 @Composable
 private fun ContextMenuCard(entry: FileEntry, controller: FileCabinetController, actions: FilesActions) {
     val copy = controller.copy
+    // Q7/Q8：上下文菜单覆盖层打开即把焦点放到容器（可点击 scrim 本身是焦点节点），
+    // 手柄 / 键盘随后可在菜单行之间移动；Back / 点 scrim 关闭的既有链路不变。
+    val menuFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { menuFocus.requestFocus() } }
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .focusRequester(menuFocus)
             .background(SpatialTokens.GlassScrim)
             .clickable(
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
@@ -1572,9 +1577,13 @@ private fun CreateFolderDialog(parentPath: String, controller: FileCabinetContro
 @Composable
 private fun DeleteConfirmDialog(entry: FileEntry, controller: FileCabinetController, actions: FilesActions) {
     val copy = controller.copy
+    // Q7/Q8 模态默认焦点：破坏性确认框打开时首焦落在「取消」安全动作上
+    // （ModalGlassDialog 的 initialFocusRequester；PICO Compose 分叉无 focusGroup）。
+    val cancelFocus = remember { FocusRequester() }
     ModalGlassDialog(
         title = copy.deleteTitle,
         onDismiss = { actions.close(); controller.dismissDialog() },
+        initialFocusRequester = cancelFocus,
         content = {
             Row(horizontalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin), verticalAlignment = Alignment.CenterVertically) {
                 FileTypeTile(entry, size = 56.dp)
@@ -1587,7 +1596,12 @@ private fun DeleteConfirmDialog(entry: FileEntry, controller: FileCabinetControl
             }
         },
         actions = {
-            FilesButton(copy.cancel, { actions.close(); controller.dismissDialog() }, tone = FilesTone.SECONDARY)
+            FilesButton(
+                text = copy.cancel,
+                onClick = { actions.close(); controller.dismissDialog() },
+                tone = FilesTone.SECONDARY,
+                modifier = Modifier.focusRequester(cancelFocus),
+            )
             FilesButton(
                 text = copy.deleteConfirm,
                 onClick = {

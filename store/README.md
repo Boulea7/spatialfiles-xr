@@ -122,7 +122,7 @@ uv run --with pillow python3 tools/make_poster.py
 python3 -I tools/vibelab_check.py .
 ```
 
-The 28 rendered screens (xhdpi density 2.0; W1 qualifiers
+The 29 rendered screens (xhdpi density 2.0; W1 qualifiers
 `w1120dp-h680dp-xhdpi` → 2240×1360 px, W2 `w920dp-h780dp-xhdpi` →
 1840×1560 px; the detail-3 ZIP-tree focus uses the taller
 `w920dp-h1040dp-xhdpi` → 1840×2080 px; the GazeDrop inbox and the browse
@@ -143,6 +143,7 @@ CTAs (retry + rechoose folder) are fully in frame):
 | `real-empty-zh.png` | 2240×1360 | Empty folder state with the new-folder CTA |
 | `real-error-zh.png` | 2240×1520 | Browse load error in a taller 1120×760dp focus window: full localized reason, 重试 primary CTA and 重新选择文件夹 secondary CTA; count shows「—」and sort-direction / new-folder controls are disabled |
 | `real-info-dialog-zh.png` | 2240×1360 | File info dialog with localized type/source labels |
+| `real-delete-confirm-zh.png` | 2240×1360 | Destructive delete confirm modal over the cabinet; the Cancel button holds the initial focus requester (default focus on the safe action); disabled icon buttons use the native PICO enabled=false styling |
 | `real-settings-zh.png` / `real-settings-en.png` | 2240×1360 | Settings scrolled to haptics/sound/About/Privacy |
 | `real-settings-display-zh.png` | 2240×1360 | Display & accessibility section (opaque / font size / reduce motion) |
 | `real-settings-opaque-zh.png` | 2240×1360 | Settings top with opaque surfaces |
