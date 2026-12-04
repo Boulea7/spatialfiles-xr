@@ -45,11 +45,13 @@ import io.github.boulea7.spatialfiles.core.zip.ZipTreeBuildResult
 import io.github.boulea7.spatialfiles.core.zip.ZipTreeNode
 import io.github.boulea7.spatialfiles.i18n.FilesCopy
 import io.github.boulea7.spatialfiles.i18n.FilesI18n
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -660,6 +662,15 @@ class FileCabinetController(
         refreshTransfers()
         dialog = null
         showToast(if (move) copy.statusMoveQueued else copy.statusCopyQueued)
+        // 记录操作快照：取消后重试（FAILED/CANCELLED → QUEUED）用同一 op 整文件重跑
+        // 真实复制链路；种子演示任务没有 op，retry 只重置队列状态由演示节拍推进。
+        copyOps[task.id] = CopyMoveOp(
+            entry = entry,
+            move = move,
+            targetSourceId = targetSourceId,
+            targetPath = targetPath,
+            policy = policy,
+        )
         executeCopyMove(task, entry, move, targetSourceId, targetPath, targetName, policy)
         return task
     }
@@ -671,9 +682,13 @@ class FileCabinetController(
     }
 
     /**
-     * 执行一次复制 / 移动：QUEUED → RUNNING → COMPLETED/FAILED 全部经过 [TransferQueue]
-     * 状态机；取消由 W2 取消按钮把任务置 CANCELLED（MVP 复制协程不做协作中断，
-     * 夹具 / SAF 小文件瞬时完成；大文件流复制的取消探针在真实 TransferManager 切片接入）。
+     * 执行一次复制 / 移动：QUEUED → RUNNING → COMPLETED/FAILED/CANCELLED 全部经过
+     * [TransferQueue] 状态机；取消由 W2 取消按钮先把任务置 CANCELLED，再 cancel 本
+     * Job（[cancelTransfer]）。复制进度回调内 `ensureActive()` 让 SafFileSource 的
+     * 64KB 循环在每个块边界协作中止（Q6 数据安全）：
+     * - 取消异常单独捕获并重新抛出，不映射 FAILED；
+     * - 复制成功后、移动删源 / complete 前再检查 Job 活跃与队列状态，取消先到时
+     *   绝不删源、绝不把 CANCELLED 覆盖成 COMPLETED（移动取消不删源）。
      */
     private fun executeCopyMove(
         task: TransferTask,
@@ -684,7 +699,8 @@ class FileCabinetController(
         targetName: String,
         policy: NamePolicy,
     ) {
-        ioScope.launch {
+        val job = ioScope.launch {
+            val jobContext = coroutineContext
             // 全局并发闸门与 TransferQueue.maxConcurrent / AppSettings 上限一致（=2）：
             // 每个确认都启动一个 IO 协程，不闸门时快速连续确认会让多个任务同时
             // RUNNING，绕过队列 claim 调度的全局并发上限（SoakSimulationTest burst 回归）。
@@ -717,6 +733,9 @@ class FileCabinetController(
                         }
                     }
                     val copied = source.copyTo(entry, target, targetPath, targetName) { done, total ->
+                        // 协作取消探针：Job 被 cancel 后下一个进度块即抛 CancellationException，
+                        // 沿 SafFileSource 64KB 拷贝循环向外传播，中断复制流。
+                        jobContext.ensureActive()
                         transferQueue.recordProgress(
                             task.id,
                             done.coerceAtMost(total.coerceAtLeast(1L)),
@@ -729,9 +748,20 @@ class FileCabinetController(
                         refreshTransfers()
                         return@withPermit
                     }
+                    // 取消竞态守卫：复制字节已写完但取消先到达（队列已是 CANCELLED 或
+                    // Job 已不活跃）时，移动不得删源，complete 也不得覆盖 CANCELLED。
+                    val queueState = transferQueue.get(task.id)?.state
+                    if (!jobContext.isActive || queueState == TransferState.CANCELLED) {
+                        refreshTransfers()
+                        return@withPermit
+                    }
                     if (move) source.delete(entry)
                     transferQueue.complete(task.id, clock.nowMillis())
                     refreshTransfers()
+                } catch (e: CancellationException) {
+                    // 协作取消：cancelTransfer 已把队列置 CANCELLED；这里不 fail、不删源，
+                    // 重新抛出以结束协程（SupervisorJob 下不影响其他传输）。
+                    throw e
                 } catch (e: SecurityException) {
                     transferQueue.fail(task.id, TransferErrorCode.PERMISSION_DENIED, clock.nowMillis())
                     refreshTransfers()
@@ -742,9 +772,27 @@ class FileCabinetController(
                 }
             }
         }
+        // 记录在途 Job 供 cancelTransfer 中断；完成 / 取消后移除。重试会用同一 task.id
+        // 启动新 Job，invokeOnCompletion 里按身份移除，避免旧 Job 收尾时删掉新 Job 引用。
+        transferJobs[task.id] = job
+        job.invokeOnCompletion {
+            if (transferJobs[task.id] === job) transferJobs.remove(task.id)
+        }
     }
 
     enum class NamePolicy { RENAME, OVERWRITE, SKIP }
+
+    /**
+     * 一次复制 / 移动确认的完整参数快照（Item 2）：任务 id 是 TransferQueue 的键，
+     * 重试时 [retryTransfer] 取出 op 用同一参数重新执行 [executeCopyMove]（整文件重传）。
+     */
+    internal data class CopyMoveOp(
+        val entry: FileEntry,
+        val move: Boolean,
+        val targetSourceId: String,
+        val targetPath: String,
+        val policy: NamePolicy,
+    )
 
     // ------------------------------------------------------------------
     // SMB 中文表单（F3）
@@ -790,6 +838,9 @@ class FileCabinetController(
      */
     fun shutdown() {
         cancelSmbTestJob()
+        // 显式取消全部在途复制 / 移动 Job（协作中断复制流）；ioScope.cancel 也会
+        // 取消其子协程，这里先按任务引用取消并让 invokeOnCompletion 清理映射。
+        transferJobs.values.forEach { it.cancel() }
         controllerScope.cancel()
         ioScope.cancel()
     }
@@ -1214,6 +1265,17 @@ class FileCabinetController(
     var transfers by mutableStateOf<List<TransferTask>>(emptyList())
         private set
 
+    /**
+     * 每个复制 / 移动任务当前在途的执行 Job（key = [TransferTask.id]）。
+     * [cancelTransfer] 在队列置 CANCELLED 后 cancel 对应 Job，配合进度回调的
+     * ensureActive 协作中断 64KB 复制循环；Job 结束时按身份移除。internal 供
+     * TransferCancellationTest 断言协程终止。
+     */
+    internal val transferJobs = mutableMapOf<String, Job>()
+
+    /** 任务 id → 复制 / 移动操作快照；仅 confirmCopyMove 产生的真实任务有 op。 */
+    private val copyOps = mutableMapOf<String, CopyMoveOp>()
+
     fun seedTransfers() {
         CabinetFixtures.transferTasks().forEach { transferQueue.enqueue(it) }
         refreshTransfers()
@@ -1224,15 +1286,34 @@ class FileCabinetController(
     }
 
     fun cancelTransfer(id: String) {
+        // 先落队列状态（RUNNING/QUEUED → CANCELLED，状态机校验），再中断执行协程：
+        // 复制协程在进度探针 / 取消守卫处看到 CANCELLED 后不会删源或覆盖终态。
         transferQueue.cancel(id, clock.nowMillis())
         refreshTransfers()
+        transferJobs[id]?.cancel()
         showToast(copy.statusTransferCancelled)
     }
 
     fun retryTransfer(id: String) {
-        transferQueue.retry(id, clock.nowMillis())
+        val reset = transferQueue.retry(id, clock.nowMillis())
         refreshTransfers()
         showToast(copy.statusTransferRetried)
+        // 真实复制 / 移动任务：队列已把 FAILED/CANCELLED 重置为 QUEUED、进度清零，
+        // 用同一 CopyMoveOp 重新执行整文件复制（TransferQueue.beginTask 允许
+        // QUEUED → RUNNING）。无 op 的种子演示任务保持仅重置，由 advanceDemoTransfers 推进。
+        val op = copyOps[id]
+        if (op != null && reset?.state == TransferState.QUEUED) {
+            val targetName = resolveTargetName(op.entry, op.policy)
+            executeCopyMove(
+                task = transferQueue.get(id) ?: reset,
+                entry = op.entry,
+                move = op.move,
+                targetSourceId = op.targetSourceId,
+                targetPath = op.targetPath,
+                targetName = targetName,
+                policy = op.policy,
+            )
+        }
     }
 
     /**
