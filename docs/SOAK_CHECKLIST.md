@@ -187,7 +187,7 @@ W2 窗口泄漏 / 重复；内存线性增长无平台；音频或输入长时�
 运行方式：
 
 ```sh
-cd /Users/ln/Developer/Personal/spatialfiles-xr
+cd ~/Developer/Personal/spatialfiles-xr
 JAVA_HOME=$HOME/.local/share/mise/installs/java/temurin-21 \
 ANDROID_HOME=$HOME/Library/Android/sdk \
 ./gradlew --offline :app:testDebugUnitTest --tests "io.github.boulea7.spatialfiles.state.SoakSimulationTest"
