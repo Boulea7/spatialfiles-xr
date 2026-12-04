@@ -43,6 +43,17 @@ object StoreScreenFixtures {
     const val FIRST_RUN_XL_WIDTH_PX: Int = 1120 * 2
     const val FIRST_RUN_XL_HEIGHT_PX: Int = 1080 * 2
 
+    /**
+     * GazeDrop 收件箱焦点加高帧：glass 升级点② 把网格卡名固定为两行高后，
+     * 5 个投递文件排成 4+1 两行；在标准 680dp 视口（配合 12dp 卡内边距）下，
+     * 第二行 ZIP 卡的 meta 与下圆角仍落在折叠线以下（像素密度检查实测）。
+     * 与 ZIP 树 / 首启 XL 同一管线约定加高到 760dp，让 ZIP 卡 meta + 圆角
+     * 完整入镜；生产网格本身可滚动并带底部渐隐，卡密度收口见 FileGridCard。
+     */
+    const val GAZEDROP_FOCUS_QUALIFIERS: String = "w1120dp-h760dp-xhdpi"
+    const val GAZEDROP_FOCUS_WIDTH_PX: Int = 1120 * 2
+    const val GAZEDROP_FOCUS_HEIGHT_PX: Int = 760 * 2
+
     fun cabinet(
         locale: Locale = Locale.ZH_CN,
         opaque: Boolean = false,

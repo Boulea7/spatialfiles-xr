@@ -125,7 +125,10 @@ python3 -I tools/vibelab_check.py .
 The 28 rendered screens (xhdpi density 2.0; W1 qualifiers
 `w1120dp-h680dp-xhdpi` → 2240×1360 px, W2 `w920dp-h780dp-xhdpi` →
 1840×1560 px; the detail-3 ZIP-tree focus uses the taller
-`w920dp-h1040dp-xhdpi` → 1840×2080 px):
+`w920dp-h1040dp-xhdpi` → 1840×2080 px; the GazeDrop inbox focus uses the
+taller `w1120dp-h760dp-xhdpi` → 2240×1520 px so the second-row ZIP card
+meta and bottom rounded corner are fully in frame after the fixed two-line
+card names):
 
 | File | Size (px) | Screen |
 | --- | --- | --- |
@@ -136,7 +139,7 @@ The 28 rendered screens (xhdpi density 2.0; W1 qualifiers
 | `real-first-run-en.png` | 2240×1360 | Same first-run guide in English with the full finalized copy |
 | `real-first-run-zh-xl.png` | 2240×2160 | First-run guide at Extra-large font scale (1.3×) in a taller 1120×1080dp focus window so the full finalized copy fits without a half-cut line |
 | `real-first-run-prod-zh.png` | 2240×1360 | Production `hydrateProductionSources(emptyList())`: empty source rail (title + non-clickable NAS/SMB v1.1 coming hint + settings) and the guide only — no GazeDrop dead-end source |
-| `real-gazedrop-inbox-zh.png` | 2240×1360 | GazeDrop 收件箱 source selected: the five delivered files (image/PDF/ZIP/text) with type and size meta — feeds `detail-4.jpg` |
+| `real-gazedrop-inbox-zh.png` | 2240×1520 | GazeDrop 收件箱 source selected in a taller 1120×760dp focus window: the five delivered files (image/PDF/ZIP/text) in a 4+1 grid with type/size meta; the second-row ZIP card (`ZIP 压缩包 · 22.9 MB`) meta and rounded corner are fully visible — feeds `detail-4.jpg` |
 | `real-empty-zh.png` / `real-error-zh.png` | 2240×1360 | Empty folder / browse error states |
 | `real-info-dialog-zh.png` | 2240×1360 | File info dialog with localized type/source labels |
 | `real-settings-zh.png` / `real-settings-en.png` | 2240×1360 | Settings scrolled to haptics/sound/About/Privacy |

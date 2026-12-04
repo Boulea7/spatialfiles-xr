@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -531,11 +532,35 @@ private fun ZipStage(controller: FileCabinetController, actions: FilesActions, m
         if (result == null) {
             Text(zipFallbackText(controller), fontSize = SpatialTokens.BodySmSize, color = SpatialTokens.TextMuted)
         } else {
-            Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                ZipNodeRow(result.root, depth = 0, controller = controller, actions = actions)
+            // 树区是独立滚动视口：外包 Box 叠 24dp 底部渐隐，末行（含「预览/提取」按钮）
+            // 半切时收进渐变而不是被卡片圆角硬切（glass 升级点②）。
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    ZipNodeRow(result.root, depth = 0, controller = controller, actions = actions)
+                }
+                ZipTreeBottomFade(Modifier.align(Alignment.BottomCenter))
             }
         }
     }
+}
+
+/** ZIP 树滚动视口底部渐隐条（与 W1 文件列表同款：24dp，透明 → 窗口玻璃色）。 */
+@Composable
+private fun ZipTreeBottomFade(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(24.dp)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, SpatialTokens.GlassWindow),
+                ),
+            ),
+    )
 }
 
 @Composable

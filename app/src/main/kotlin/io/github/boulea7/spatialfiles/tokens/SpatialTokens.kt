@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -18,6 +19,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.staticCompositionLocalOf
+
+/**
+ * 截图捕获专用开关（仅 JVM Roborazzi 宿主提供 true）：Robolectric NATIVE 图形下，
+ * `Modifier.shadow` 的 elevation GraphicsLayer 与半透明玻璃叠层会产生确定性的
+ * 「残影胶囊」像素残留（见 StoreScreenScreenshotTest.assertNoGlassGhostResidual）。
+ * 捕获模式下 [spatialGlassSurface] 跳过 elevation 阴影层（填充 / 面光 / 反光边
+ * 与配色完全不变）；生产组合从不提供本 Local，渲染路径与真机一致。
+ */
+val LocalGlassCaptureSafe = staticCompositionLocalOf { false }
 
 /**
  * SpatialFiles 白色液态玻璃主题令牌（docs/SPEC.md §1 / §9）。
@@ -241,19 +252,31 @@ fun Modifier.spatialGlassSurface(
     shape: Shape = RoundedCornerShape(SpatialTokens.RadiusPanel),
     fill: Color = SpatialTokens.GlassSurface,
     opaque: Boolean = false,
-): Modifier {
+): Modifier = composed {
+    // 截图宿主（LocalGlassCaptureSafe=true）跳过 elevation 阴影层，规避 Roborazzi
+    // 半透明叠层残影；生产环境该 Local 为 false，阴影 / 材质层级保持不变。
+    val captureSafe = LocalGlassCaptureSafe.current
     if (opaque) {
-        // 「降低透明度」分支：中性玻璃填充合成到实白上得到近不透明实白；
-        // 语义浅色（如选中态 AccentSoft 仅 12% 蓝）同样压在白上，保留浅色调而
-        // 不是把 alpha 拉满成饱和色块（否则深色文字在实蓝上对比错误）。
-        return this
-            .shadow(1.dp, shape, clip = false, ambientColor = Color(0x141B2A4A), spotColor = Color(0x181B2A4A))
+        return@composed this
+            .then(
+                if (captureSafe) {
+                    Modifier
+                } else {
+                    Modifier.shadow(1.dp, shape, clip = false, ambientColor = Color(0x141B2A4A), spotColor = Color(0x181B2A4A))
+                },
+            )
             .clip(shape)
             .background(fill.compositeOver(Color.White))
             .border(width = SpatialTokens.RimWidth, brush = SpatialTokens.EdgeLight, shape = shape)
     }
-    return this
-        .shadow(2.dp, shape, clip = false, ambientColor = Color(0x221B2A4A), spotColor = Color(0x2A1B2A4A))
+    return@composed this
+        .then(
+            if (captureSafe) {
+                Modifier
+            } else {
+                Modifier.shadow(2.dp, shape, clip = false, ambientColor = Color(0x221B2A4A), spotColor = Color(0x2A1B2A4A))
+            },
+        )
         .clip(shape)
         .background(fill)
         .background(SpatialTokens.FaceLight)

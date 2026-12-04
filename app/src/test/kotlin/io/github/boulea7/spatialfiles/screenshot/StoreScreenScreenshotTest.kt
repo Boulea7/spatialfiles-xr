@@ -29,6 +29,7 @@ import io.github.boulea7.spatialfiles.ui.SavedServersCard
 import io.github.boulea7.spatialfiles.ui.SettingsScreen
 import io.github.boulea7.spatialfiles.ui.StageAndResult
 import io.github.boulea7.spatialfiles.ui.TransferCard
+import io.github.boulea7.spatialfiles.tokens.LocalGlassCaptureSafe
 import io.github.boulea7.spatialfiles.tokens.SpatialTokens
 import io.github.boulea7.spatialfiles.tokens.spatialGlassSurface
 import org.junit.Assert.assertTrue
@@ -55,7 +56,9 @@ import java.io.FileInputStream
  *                                  1120x1080dp focus window -> 2240x2160px so the full copy fits
  *   real-first-run-prod-zh.png     production hydrateProductionSources(emptyList()): empty rail
  *                                   (title + SMB v1.1 coming hint + settings) and the guide only
- *   real-gazedrop-inbox-zh.png     GazeDrop 收件箱来源选中：投递文件网格 + 接收时间
+ *   real-gazedrop-inbox-zh.png     GazeDrop 收件箱来源选中：投递文件网格 + 接收时间；
+ *                                   加高 1120x760dp 焦点帧 -> 2240x1520，第二行 ZIP 卡
+ *                                   meta + 下圆角完整入镜（detail-4 源图）
  *   real-empty-zh.png              empty folder state
  *   real-error-zh.png              browse load error state
  *   real-info-dialog-zh.png        file info dialog with localized source/type labels
@@ -89,7 +92,10 @@ class StoreScreenScreenshotTest {
     @Test
     @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
     fun realCabinetChinese() {
-        captureMain("real-cabinet-zh.png", StoreScreenFixtures.cabinet())
+        val out = captureMain("real-cabinet-zh.png", StoreScreenFixtures.cabinet())
+        // glass 残影像素守卫（glass 问题 4）：选中来源行间隙的 Roborazzi 半透明叠层
+        // 胶囊不得回归（详见 assertNoGlassGhostResidual）。
+        assertNoGlassGhostResidual(out)
     }
 
     @Test
@@ -156,9 +162,17 @@ class StoreScreenScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
+    @Config(qualifiers = StoreScreenFixtures.GAZEDROP_FOCUS_QUALIFIERS, application = Application::class)
     fun realGazeDropInboxChinese() {
-        captureMain("real-gazedrop-inbox-zh.png", StoreScreenFixtures.gazeDropInbox())
+        // 加高焦点帧（1120x760dp -> 2240x1520）：完整呈现 4+1 两行网格，
+        // 第二行 ZIP 卡的 meta 与下圆角不被折叠线裁切（密度检查 + 人工评审）。
+        captureStorePng(
+            fileName = "real-gazedrop-inbox-zh.png",
+            expectedWidthPx = StoreScreenFixtures.GAZEDROP_FOCUS_WIDTH_PX,
+            expectedHeightPx = StoreScreenFixtures.GAZEDROP_FOCUS_HEIGHT_PX,
+        ) {
+            MainHost(StoreScreenFixtures.gazeDropInbox())
+        }
     }
 
     @Test
@@ -353,7 +367,7 @@ class StoreScreenScreenshotTest {
         }
     }
 
-    private fun captureMain(fileName: String, controller: FileCabinetController) {
+    private fun captureMain(fileName: String, controller: FileCabinetController): File =
         captureStorePng(
             fileName = fileName,
             expectedWidthPx = StoreScreenFixtures.MAIN_WIDTH_PX,
@@ -361,7 +375,6 @@ class StoreScreenScreenshotTest {
         ) {
             MainHost(controller)
         }
-    }
 
     private fun captureSettings(fileName: String, controller: FileCabinetController, scrollPx: Int) {
         captureStorePng(
@@ -527,11 +540,18 @@ class StoreScreenScreenshotTest {
         expectedWidthPx: Int,
         expectedHeightPx: Int,
         content: @Composable () -> Unit,
-    ) {
+    ): File {
         val dir = File(System.getProperty("store.screens.dir") ?: "build/store-screens")
         dir.mkdirs()
         val out = File(dir, fileName)
-        captureRoboImage(out.absolutePath) { content() }
+        // 所有截图统一在捕获宿主内打开 LocalGlassCaptureSafe：Roborazzi/Robolectric
+        // NATIVE 下 Modifier.shadow 的 elevation 层与半透明玻璃叠层会产生确定性残影
+        // （见 assertNoGlassGhostResidual）；仅截图路径跳过阴影层，生产组合不受影响。
+        captureRoboImage(out.absolutePath) {
+            CompositionLocalProvider(LocalGlassCaptureSafe provides true) {
+                content()
+            }
+        }
 
         assertTrue("screenshot was not written: ${out.absolutePath}", out.exists())
         assertTrue("screenshot too small: ${out.absolutePath} (${out.length()} bytes)", out.length() > 30_000)
@@ -542,7 +562,97 @@ class StoreScreenScreenshotTest {
             width == expectedWidthPx && height == expectedHeightPx,
         )
         println("STORE_SCREEN $fileName ${width}x${height} ${out.length()}B -> ${out.absolutePath}")
+        return out
     }
+
+    /**
+     * glass 残影像素守卫（glass 升级点② / 问题 4）。
+     *
+     * 取证：旧渲染的 `real-cabinet-zh.png` 在原生像素矩形 x=350..410 / y=405..430
+     * 内，选中来源行（AccentSoft 合成色）的名称与状态行间隙残留一个约 29x7px 的
+     * 实心胶囊，核心色 (228,234,255)、200 个 4 连通像素；SourceRow 中没有任何
+     * 对应元素（Roborazzi 半透明玻璃 + elevation 阴影层的 JVM 叠层残留，opaque
+     * 帧无此条）。这里用 ImageIO 解码刚捕获的 PNG，对与目标色容差 3 的像素做
+     * 4 连通域扫描，断言不存在 [GHOST_MIN_COMPONENT_PX, GHOST_MAX_COMPONENT_PX]
+     * 区间的紧凑残影域。
+     *
+     * 上界必要性：该扫描矩形同时压在选中来源行自身的 AccentSoft 填充上。捕获安全
+     * 模式（[LocalGlassCaptureSafe] 跳过 shadow 层）下整段间隙呈现连续的合法
+     * 选中色场（61x26=1586px 单个连通域）；JVM 残影是其中约 200px 的紧凑错位
+     * 胶囊。故超大连通域视为行底色场放行，8..600px 的紧凑域才是残影签名
+     * （取证胶囊 200px，回归时会被立即捕获）。
+     */
+    private fun assertNoGlassGhostResidual(png: File) {
+        // 单元测试编译类路径以 Android android.jar 为引导，不含 java.desktop 的
+        // javax.imageio；测试 JVM（JDK 21 完整运行时）具备 ImageIO，故经反射调用
+        // ImageIO 解码（任务指定的像素解码方式），避免引入 BitmapFactory 的
+        // Robolectric FileDescriptor 拦截问题。
+        val readMethod = Class.forName("javax.imageio.ImageIO")
+            .getMethod("read", File::class.java)
+        val image = readMethod.invoke(null, png)
+            ?: error("ImageIO could not decode screenshot: ${png.absolutePath}")
+        val getRgbMethod = image.javaClass.getMethod(
+            "getRGB",
+            Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+        )
+        fun rgbAt(x: Int, y: Int): Int = getRgbMethod.invoke(image, x, y) as Int
+
+        val target = intArrayOf(228, 234, 255)
+        val tolerance = 3
+        val x0 = GHOST_SCAN_X0
+        val x1 = GHOST_SCAN_X1
+        val y0 = GHOST_SCAN_Y0
+        val y1 = GHOST_SCAN_Y1
+
+        fun matchesTarget(x: Int, y: Int): Boolean {
+            val rgb = rgbAt(x, y)
+            val r = (rgb ushr 16) and 0xFF
+            val g = (rgb ushr 8) and 0xFF
+            val b = rgb and 0xFF
+            return kotlin.math.abs(r - target[0]) <= tolerance &&
+                kotlin.math.abs(g - target[1]) <= tolerance &&
+                kotlin.math.abs(b - target[2]) <= tolerance
+        }
+
+        val visited = HashSet<Long>()
+        val ghostSizes = mutableListOf<Int>()
+        val fieldSizes = mutableListOf<Int>()
+        for (y in y0..y1) {
+            for (x in x0..x1) {
+                val startKey = ghostPixelKey(x, y)
+                if (startKey in visited || !matchesTarget(x, y)) continue
+                val queue = ArrayDeque<Pair<Int, Int>>()
+                queue.addLast(x to y)
+                visited.add(startKey)
+                var componentSize = 0
+                while (queue.isNotEmpty()) {
+                    val (cx, cy) = queue.removeFirst()
+                    componentSize += 1
+                    val neighbors = listOf(cx + 1 to cy, cx - 1 to cy, cx to cy + 1, cx to cy - 1)
+                    for ((nx, ny) in neighbors) {
+                        if (nx !in x0..x1 || ny !in y0..y1) continue
+                        val key = ghostPixelKey(nx, ny)
+                        if (key in visited || !matchesTarget(nx, ny)) continue
+                        visited.add(key)
+                        queue.addLast(nx to ny)
+                    }
+                }
+                when {
+                    componentSize in GHOST_MIN_COMPONENT_PX..GHOST_MAX_COMPONENT_PX -> ghostSizes += componentSize
+                    componentSize > GHOST_MAX_COMPONENT_PX -> fieldSizes += componentSize
+                }
+            }
+        }
+        assertTrue(
+            "glass ghost residual in ${png.name} scan rect ($x0..$x1,$y0..$y1): " +
+                "compact components in [$GHOST_MIN_COMPONENT_PX,$GHOST_MAX_COMPONENT_PX] px = $ghostSizes " +
+                "(large row-tint fields = $fieldSizes)",
+            ghostSizes.isEmpty(),
+        )
+    }
+
+    private fun ghostPixelKey(x: Int, y: Int): Long = y.toLong() * GHOST_KEY_STRIDE + x.toLong()
 
     /** Parses the PNG IHDR width/height (big-endian uint32 at bytes 16..23). */
     private fun readPngDimensions(png: File): Pair<Int, Int> {
@@ -573,5 +683,16 @@ class StoreScreenScreenshotTest {
         const val SETTINGS_BOTTOM_SCROLL_PX_EN: Int = 1720
         // 显示与无障碍卡片顶部约在内容 y≈726px（xhdpi）；留 26px 上边距。
         const val SETTINGS_DISPLAY_SCROLL_PX: Int = 700
+
+        // glass 残影守卫取证矩形 / 阈值（2240x1360 原生像素，见 assertNoGlassGhostResidual）。
+        const val GHOST_SCAN_X0: Int = 350
+        const val GHOST_SCAN_X1: Int = 410
+        const val GHOST_SCAN_Y0: Int = 405
+        const val GHOST_SCAN_Y1: Int = 430
+        const val GHOST_MIN_COMPONENT_PX: Int = 8
+        // 取证残影胶囊为 200px；矩形总面积 1586px，捕获安全路径下整段选中色场
+        // 是单个 ~1586px 连通域。上界取 600：捕获紧凑胶囊签名，放行连续行底色场。
+        const val GHOST_MAX_COMPONENT_PX: Int = 600
+        const val GHOST_KEY_STRIDE: Long = 100_000L
     }
 }

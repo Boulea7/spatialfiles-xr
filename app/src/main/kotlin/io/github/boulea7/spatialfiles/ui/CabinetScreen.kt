@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -18,7 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -38,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -46,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pico.spatial.ui.design.Icon
 import com.pico.spatial.ui.design.Text
@@ -707,28 +712,82 @@ private fun FileContent(controller: FileCabinetController, actions: FilesActions
             )
         }
         entries.isEmpty() -> StateScrollBox { EmptyBrowseState(controller, actions) }
-        controller.viewMode == ViewMode.GRID -> LazyVerticalGrid(
-            columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(156.dp),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(SpatialTokens.Space2),
-            horizontalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
-            verticalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
-        ) {
-            gridItems(entries, key = { it.id }) { entry ->
-                FileGridCard(entry, controller, actions)
+        controller.viewMode == ViewMode.GRID -> {
+            val gridState = rememberLazyGridState()
+            // 切换来源 / 目录后回顶，避免新目录停在上一目录的滚动偏移（交互 Q 滚动一致性）。
+            LaunchedEffect(controller.activeSourceId, controller.currentPath) {
+                gridState.scrollToItem(0)
+            }
+            Box(modifier = Modifier.fillMaxSize()) {
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(156.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    // 底部留 Space6：滚动到列表末尾时最后一张卡与视口底边保持 24dp；
+                    // 初始视口外的折叠行由 LazyBottomFade 柔和收边而不是硬切。
+                    contentPadding = PaddingValues(
+                        start = SpatialTokens.Space2,
+                        end = SpatialTokens.Space2,
+                        top = SpatialTokens.Space2,
+                        bottom = SpatialTokens.Space6,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
+                    verticalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
+                ) {
+                    gridItems(entries, key = { it.id }) { entry ->
+                        FileGridCard(entry, controller, actions)
+                    }
+                }
+                LazyBottomFade(Modifier.align(Alignment.BottomCenter))
             }
         }
-        else -> LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(SpatialTokens.Space2),
-            verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
-        ) {
-            items(entries, key = { it.id }) { entry ->
-                FileRow(entry, controller, actions)
+        else -> {
+            val listState = rememberLazyListState()
+            LaunchedEffect(controller.activeSourceId, controller.currentPath) {
+                listState.scrollToItem(0)
+            }
+            Box(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = SpatialTokens.Space2,
+                        end = SpatialTokens.Space2,
+                        top = SpatialTokens.Space2,
+                        bottom = SpatialTokens.Space6,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
+                ) {
+                    items(entries, key = { it.id }) { entry ->
+                        FileRow(entry, controller, actions)
+                    }
+                }
+                LazyBottomFade(Modifier.align(Alignment.BottomCenter))
             }
         }
     }
 }
+
+/**
+ * 懒列表底部 24dp 渐隐条：透明 → 窗口玻璃色，把末行半切收进渐变而不是硬切；
+ * 列表仍可滚动，回顶 / 滚动位置由各自 Lazy state 持有。纯绘制层，不消费触摸。
+ * 调用方在 [Box] 作用域内传入 `Modifier.align(Alignment.BottomCenter)`。
+ */
+@Composable
+private fun LazyBottomFade(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(FADE_HEIGHT)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, SpatialTokens.GlassWindow),
+                ),
+            ),
+    )
+}
+
+private val FADE_HEIGHT = 24.dp
 
 @Composable
 private fun EmptyBrowseState(controller: FileCabinetController, actions: FilesActions) {
@@ -823,6 +882,7 @@ private fun FileRow(entry: FileEntry, controller: FileCabinetController, actions
                 fontWeight = SpatialTokens.BodyWeight,
                 color = SpatialTokens.TextPrimary,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = fileMeta(entry, controller),
@@ -858,7 +918,11 @@ private fun FileGridCard(entry: FileEntry, controller: FileCabinetController, ac
             .clickable(role = Role.Button, onClickLabel = entry.name) {
                 handleFileClick(entry, controller, actions)
             }
-            .padding(SpatialTokens.Space4),
+            // glass 升级点② 密度收口：固定两行名后卡片变高，网格卡内边距 16→12dp，
+            // 压缩卡片纵向密度、减小第二行在 680dp 视口的折叠量；商店 GazeDrop 焦点帧
+            // 另用 1120x760dp 加高 qualifier（见 StoreScreenFixtures）让 ZIP 卡 meta
+            // 与下圆角完整入镜，生产网格仍可滚动并由底部渐隐收边。
+            .padding(SpatialTokens.Space3),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space2)) {
             // 类型图标是卡片主体（略放大），右上角留给小尺寸溢出按钮。
@@ -868,7 +932,11 @@ private fun FileGridCard(entry: FileEntry, controller: FileCabinetController, ac
                 fontSize = SpatialTokens.BodySmSize,
                 fontWeight = SpatialTokens.StrongWeight,
                 color = SpatialTokens.TextPrimary,
+                // 固定两行高 + 省略：单行名也占两行，卡片 meta 行位置齐平，
+                // 长名在第二行省略而不是把 meta 挤出卡片 / 裁掉下圆角（glass 升级点②）。
                 maxLines = 2,
+                minLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = fileMeta(entry, controller, compact = true),
