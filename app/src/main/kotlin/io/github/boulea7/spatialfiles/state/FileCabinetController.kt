@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.boulea7.spatialfiles.core.Clock
+import io.github.boulea7.spatialfiles.core.SystemClock
 import io.github.boulea7.spatialfiles.core.browse.BrowseRules
 import io.github.boulea7.spatialfiles.core.browse.FileQuery
 import io.github.boulea7.spatialfiles.core.browse.FileSource
@@ -46,8 +48,13 @@ import io.github.boulea7.spatialfiles.i18n.FilesI18n
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.atomic.AtomicLong
 
 /** W1 内 Compose 路由（SPEC §6：SMB 表单 / 设置都是 W1 内路由，不开第三窗口）。 */
 enum class CabinetRoute { BROWSE, SMB_FORM, SETTINGS }
@@ -85,7 +92,16 @@ data class PreviewSession(
  * 控制器不持有 Android Context；设置持久化通过 [attachSettingsPersistence]
  * 注入（Application 用 SettingsStore + IO 协程落盘），JVM 测试中为 no-op。
  */
-class FileCabinetController {
+class FileCabinetController(
+    /**
+     * 可注入时钟：任务 id / 时间戳 / SMB 服务器时间一律走它，生产用 [SystemClock]，
+     * 浸泡测试注入固定假时钟保证 45 分钟模拟确定性（core/Clock 接缝）。
+     */
+    private val clock: Clock = SystemClock,
+) {
+
+    /** 复制 / 移动任务 id 的进程内单调序列：与时钟组合保证同毫秒、同条目连续确认也不撞 id。 */
+    private val transferIdSeq = AtomicLong(0)
 
     // ------------------------------------------------------------------
     // 设置（settings.json 契约 AppSettings；语言即时切换不重建 Activity）
@@ -596,8 +612,12 @@ class FileCabinetController {
         val targetName = resolveTargetName(entry, policy)
         val targetRef = if (targetPath.isEmpty()) "$targetSourceId/$targetName"
         else "$targetSourceId/$targetPath/$targetName"
+        val now = clock.nowMillis()
         val task = TransferTask(
-            id = "tr-cm-${System.currentTimeMillis()}-${entry.id.hashCode()}",
+            // 时钟 + 单调序列双重唯一：旧实现 currentTimeMillis + entry.id.hashCode()
+            // 在同毫秒重复复制同一条目时会生成相同 id，TransferQueue 覆盖旧任务、
+            // 两个执行协程互相串状态（浸泡测试 burst 用例回归）。
+            id = "tr-cm-${now}-${transferIdSeq.incrementAndGet()}",
             direction = TransferDirection.COPY,
             sourceRef = entry.path,
             targetRef = targetRef,
@@ -605,7 +625,7 @@ class FileCabinetController {
             bytesDone = 0L,
             state = TransferState.QUEUED,
             sourceName = entry.name,
-            createdAtEpochMs = System.currentTimeMillis(),
+            createdAtEpochMs = now,
             deleteSourceAfterComplete = move,
         )
         transferQueue.enqueue(task)
@@ -637,56 +657,61 @@ class FileCabinetController {
         policy: NamePolicy,
     ) {
         ioScope.launch {
-            val now = System.currentTimeMillis()
-            transferQueue.beginTask(task.id, now)
-            refreshTransfers()
-            try {
-                val source = sourceFor(activeSourceId)
-                val target = sourceFor(targetSourceId)
-                if (source == null || target == null) {
-                    transferQueue.fail(task.id, TransferErrorCode.IO_ERROR, System.currentTimeMillis())
-                    refreshTransfers()
-                    return@launch
-                }
-                val targetRelative = if (targetPath.isEmpty()) targetName else "$targetPath/$targetName"
-                // 同名策略（夹具宇宙可直接判重；SAF 提供方的重名行为由适配器处理）。
-                if (target is FixtureFileSource) {
-                    val existing = fileSystem.findByPath(targetSourceId, targetRelative)
-                    if (existing != null) {
-                        when (policy) {
-                            NamePolicy.SKIP -> {
-                                transferQueue.complete(task.id, System.currentTimeMillis())
-                                refreshTransfers()
-                                return@launch
+            // 全局并发闸门与 TransferQueue.maxConcurrent / AppSettings 上限一致（=2）：
+            // 每个确认都启动一个 IO 协程，不闸门时快速连续确认会让多个任务同时
+            // RUNNING，绕过队列 claim 调度的全局并发上限（SoakSimulationTest burst 回归）。
+            copyConcurrencyGate.withPermit {
+                val now = clock.nowMillis()
+                transferQueue.beginTask(task.id, now)
+                refreshTransfers()
+                try {
+                    val source = sourceFor(activeSourceId)
+                    val target = sourceFor(targetSourceId)
+                    if (source == null || target == null) {
+                        transferQueue.fail(task.id, TransferErrorCode.IO_ERROR, clock.nowMillis())
+                        refreshTransfers()
+                        return@withPermit
+                    }
+                    val targetRelative = if (targetPath.isEmpty()) targetName else "$targetPath/$targetName"
+                    // 同名策略（夹具宇宙可直接判重；SAF 提供方的重名行为由适配器处理）。
+                    if (target is FixtureFileSource) {
+                        val existing = fileSystem.findByPath(targetSourceId, targetRelative)
+                        if (existing != null) {
+                            when (policy) {
+                                NamePolicy.SKIP -> {
+                                    transferQueue.complete(task.id, clock.nowMillis())
+                                    refreshTransfers()
+                                    return@withPermit
+                                }
+                                NamePolicy.OVERWRITE -> fileSystem.delete(targetSourceId, existing)
+                                NamePolicy.RENAME -> Unit // 目标名已带 -copy 后缀
                             }
-                            NamePolicy.OVERWRITE -> fileSystem.delete(targetSourceId, existing)
-                            NamePolicy.RENAME -> Unit // 目标名已带 -copy 后缀
                         }
                     }
-                }
-                val copied = source.copyTo(entry, target, targetPath, targetName) { done, total ->
-                    transferQueue.recordProgress(
-                        task.id,
-                        done.coerceAtMost(total.coerceAtLeast(1L)),
-                        System.currentTimeMillis(),
-                    )
+                    val copied = source.copyTo(entry, target, targetPath, targetName) { done, total ->
+                        transferQueue.recordProgress(
+                            task.id,
+                            done.coerceAtMost(total.coerceAtLeast(1L)),
+                            clock.nowMillis(),
+                        )
+                        refreshTransfers()
+                    }
+                    if (!copied) {
+                        transferQueue.fail(task.id, TransferErrorCode.IO_ERROR, clock.nowMillis())
+                        refreshTransfers()
+                        return@withPermit
+                    }
+                    if (move) source.delete(entry)
+                    transferQueue.complete(task.id, clock.nowMillis())
+                    refreshTransfers()
+                } catch (e: SecurityException) {
+                    transferQueue.fail(task.id, TransferErrorCode.PERMISSION_DENIED, clock.nowMillis())
+                    refreshTransfers()
+                    setActiveAvailability(SourceAvailability.AUTHORIZATION_REQUIRED)
+                } catch (e: Exception) {
+                    transferQueue.fail(task.id, TransferErrorCode.IO_ERROR, clock.nowMillis())
                     refreshTransfers()
                 }
-                if (!copied) {
-                    transferQueue.fail(task.id, TransferErrorCode.IO_ERROR, System.currentTimeMillis())
-                    refreshTransfers()
-                    return@launch
-                }
-                if (move) source.delete(entry)
-                transferQueue.complete(task.id, System.currentTimeMillis())
-                refreshTransfers()
-            } catch (e: SecurityException) {
-                transferQueue.fail(task.id, TransferErrorCode.PERMISSION_DENIED, System.currentTimeMillis())
-                refreshTransfers()
-                setActiveAvailability(SourceAvailability.AUTHORIZATION_REQUIRED)
-            } catch (e: Exception) {
-                transferQueue.fail(task.id, TransferErrorCode.IO_ERROR, System.currentTimeMillis())
-                refreshTransfers()
             }
         }
     }
@@ -721,6 +746,28 @@ class FileCabinetController {
     private val controllerScope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
     /** 真实文件复制 / 移动等阻塞 IO 任务的应用级作用域（传输语义跨路由存活，F7）。 */
     private val ioScope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    /**
+     * 复制 / 移动字节执行的全局并发闸门，容量固定为 [AppSettings.MAX_TRANSFER_CONCURRENCY]
+     * （=2，与 [TransferQueue] 调度上限一致）。见 [executeCopyMove]。
+     */
+    private val copyConcurrencyGate = Semaphore(AppSettings.MAX_TRANSFER_CONCURRENCY)
+
+    /**
+     * 释放本控制器实例持有的协程作用域与在途 SMB 测试 Job。
+     *
+     * 生产中 [companion] 的 `shared` 是进程级单例，两个 Scope 与 Application 同寿，
+     * 生产路径不调用本方法；JVM 浸泡 / 状态机测试为每个用例构造独立实例，结束时调用，
+     * 避免 `delay(420)` 的 SMB 探针与复制协程跨测试残留、回填已丢弃的控制器状态。
+     */
+    fun shutdown() {
+        cancelSmbTestJob()
+        controllerScope.cancel()
+        ioScope.cancel()
+    }
+
+    /** 测试 / 浸泡断言用：两个调度作用域是否仍活跃（[shutdown] 后应为 false）。 */
+    internal fun scopesActiveForTest(): Boolean = controllerScope.isActive && ioScope.isActive
 
     fun updateSmbForm(transform: (SmbForm) -> SmbForm) {
         smbForm = transform(smbForm)
@@ -825,7 +872,7 @@ class FileCabinetController {
     /** 保存（新增或更新）服务器配置；UI 切片不持久化明文/密文密码（Day5 Keystore 接入）。 */
     fun saveSmbServer(): SmbServerConfig? {
         if (SmbFormValidator.validate(smbForm).isNotEmpty()) return null
-        val now = System.currentTimeMillis()
+        val now = clock.nowMillis()
         val existingId = smbEditingId
         val config = SmbServerConfig(
             id = existingId ?: "smb-${now}",
@@ -1149,23 +1196,25 @@ class FileCabinetController {
     }
 
     fun cancelTransfer(id: String) {
-        transferQueue.cancel(id, System.currentTimeMillis())
+        transferQueue.cancel(id, clock.nowMillis())
         refreshTransfers()
         showToast(copy.statusTransferCancelled)
     }
 
     fun retryTransfer(id: String) {
-        transferQueue.retry(id, System.currentTimeMillis())
+        transferQueue.retry(id, clock.nowMillis())
         refreshTransfers()
         showToast(copy.statusTransferRetried)
     }
 
     /**
      * UI 切片演示节拍：推进 RUNNING 任务并领取排队任务（生产由真实 IO 进度回调驱动）。
-     * 由 W2 的 LaunchedEffect 定时调用；截图测试不启动节拍。
+     * 由 W2 的 LaunchedEffect 定时调用；截图测试不启动节拍。[nowMs] 缺省走注入时钟，
+     * 浸泡测试传假时钟值以保持确定性。
      */
-    fun advanceDemoTransfers(nowMs: Long = System.currentTimeMillis()) {
-        transferQueue.claimAvailable(nowMs)
+    fun advanceDemoTransfers(nowMs: Long? = null) {
+        val now = nowMs ?: clock.nowMillis()
+        transferQueue.claimAvailable(now)
         transferQueue.snapshot().filter { it.state == TransferState.RUNNING }.forEach { task ->
             val chunk = when (task.id) {
                 "tr-dl-pdf" -> 1_600_000L
@@ -1173,8 +1222,8 @@ class FileCabinetController {
                 else -> 6_000_000L
             }
             val done = (task.bytesDone + chunk).coerceAtMost(task.bytesTotal.coerceAtLeast(1L))
-            transferQueue.recordProgress(task.id, done, nowMs)
-            if (done >= task.bytesTotal) transferQueue.complete(task.id, nowMs)
+            transferQueue.recordProgress(task.id, done, now)
+            if (done >= task.bytesTotal) transferQueue.complete(task.id, now)
         }
         refreshTransfers()
     }

@@ -2,7 +2,7 @@
 
 面向 PICO Space Pro / Vibe Lab 的原生空间文件管理应用（Kotlin + PICO Spatial SDK 6.3.4 Spatial Compose，包名 `io.github.boulea7.spatialfiles`，versionName `1.0.0`）。默认简体中文，可即时切换 English；视觉为白色液态玻璃语言（冷白高不透明表面、同心圆角 32/22/16dp、冷蓝反光边、令牌化颜色/字号/间距）。
 
-完整权威规格见 [`docs/SPEC.md`](docs/SPEC.md)，隐私政策见 [`docs/PRIVACY.md`](docs/PRIVACY.md)（中英双语）。
+完整权威规格见 [`docs/SPEC.md`](docs/SPEC.md)，隐私政策见 [`docs/PRIVACY.md`](docs/PRIVACY.md)（中英双语）。30 分钟真机浸泡协议、稳定性风险审计表与 45 模拟分钟浸泡测试结果见 [`docs/SOAK_CHECKLIST.md`](docs/SOAK_CHECKLIST.md)。
 
 ## v1.0 范围与数据链路
 
@@ -83,7 +83,7 @@ ANDROID_HOME=$HOME/Library/Android/sdk \
 ./gradlew --offline assembleDebug testDebugUnitTest
 ```
 
-当前结果：**160 个 Gradle JVM/Robolectric 测试全部通过**（core 规则与存储、`FileCabinetControllerTest` 16 项状态机、`SourceTitlesTest` 6 项双语映射、`SourceStoreTest` 4 项持久化、`SafSourceWiringTest` 8 项 SAF 接线/SMB 取消生命周期、`FilesI18nCompletenessTest`、`StoreScreenScreenshotTest` 22 张 Robolectric NATIVE 图形 + Roborazzi 截图并断言 PNG 存在、>30KB 与 IHDR 精确尺寸）。Python 工具链另有 **106 个 unittest 全部通过**（海报对比度/断行/构图/品牌回归、图标管线、vibelab 校验器）。
+当前结果：**185 个 Gradle JVM/Robolectric 测试全部通过**（core 规则与存储、`FileCabinetControllerTest` 17 项状态机、`SoakSimulationTest` 4 项：45 模拟分钟固定种子浸泡 / 持久化往返 / 复制 id 唯一与作用域释放 / 并发 ≤2 闸门、`TransferQueueTest` 11 项状态机与 100 条终态历史淘汰边界、`SourceTitlesTest` 6 项双语映射、`SourceStoreTest` 4 项持久化、`SafSourceWiringTest` 8 项 SAF 接线/SMB 取消生命周期、`FilesI18nCompletenessTest`、`StoreScreenScreenshotTest` 25 项 Robolectric NATIVE 图形 + Roborazzi 截图并断言 PNG 存在、>30KB 与 IHDR 精确尺寸）。竞赛要求的 30 分钟真机 crash-free 浸泡协议、风险→代码审计表与浸泡模拟覆盖说明见 [`docs/SOAK_CHECKLIST.md`](docs/SOAK_CHECKLIST.md)。Python 工具链另有 **106 个 unittest 全部通过**（海报对比度/断行/构图/品牌回归、图标管线、vibelab 校验器）。
 
 重新渲染商店截图到 `store/screens/`：
 

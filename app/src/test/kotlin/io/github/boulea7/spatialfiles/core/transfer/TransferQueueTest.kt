@@ -240,4 +240,68 @@ class TransferQueueTest {
         assertNull(queue.cancel("missing", nowMs = 1L))
         assertNull(queue.recordProgress("missing", 1L, 1L))
     }
+
+    @Test
+    fun terminalHistoryIsBoundedAndOldestTerminalTasksAreEvicted() {
+        // 浸泡审计修复：tasks/meters 两个 map 不得随 30 分钟会话无限增长。
+        val queue = TransferQueue(maxConcurrent = 2, maxTerminalHistory = 5)
+        repeat(10) { i ->
+            val id = "hist-$i"
+            queue.enqueue(task(id, createdAt = 1_000L + i))
+            queue.claimNext(nowMs = 2_000L + i)
+            queue.complete(id, nowMs = 3_000L + i)
+        }
+
+        val snapshot = queue.snapshot()
+        assertEquals(5, snapshot.size)
+        // 保留最近 5 条终态（hist-5..hist-9），最旧 5 条已淘汰。
+        assertEquals(
+            (5..9).map { "hist-$it" },
+            snapshot.map { it.id },
+        )
+        assertNull(queue.get("hist-0"))
+        assertNull(queue.get("hist-4"))
+        assertNotNull(queue.get("hist-5"))
+        assertNotNull(queue.get("hist-9"))
+        assertEquals(0, queue.runningCount())
+    }
+
+    @Test
+    fun activeTasksAreNeverEvictedWhenTerminalHistoryOverCap() {
+        val queue = TransferQueue(maxConcurrent = 2, maxTerminalHistory = 3)
+        // 6 条已完成：终态历史被裁剪到最近 3 条（hist-3..hist-5）。
+        repeat(6) { i ->
+            val id = "done-$i"
+            queue.enqueue(task(id))
+            queue.claimNext(nowMs = i.toLong())
+            queue.complete(id, nowMs = i.toLong() + 1)
+        }
+        assertEquals(listOf("done-3", "done-4", "done-5"), queue.snapshot().map { it.id })
+
+        // 新入队 / 运行中的任务即使让 map 总数超过历史上限也必须保留。
+        queue.enqueue(task("queued-1"))
+        queue.enqueue(task("running-1"))
+        queue.claimAvailable(nowMs = 100L)
+        assertEquals(2, queue.runningCount())
+        assertNotNull(queue.get("queued-1"))
+        assertNotNull(queue.get("running-1"))
+        assertEquals(5, queue.snapshot().size)
+        assertTrue(queue.snapshot().any { it.id == "done-3" && it.state == TransferState.COMPLETED })
+    }
+
+    @Test
+    fun defaultHistoryCapIsNamedAndPositive() {
+        assertEquals(100, TransferQueue.DEFAULT_MAX_TERMINAL_HISTORY)
+        val queue = TransferQueue()
+        repeat(TransferQueue.DEFAULT_MAX_TERMINAL_HISTORY + 25) { i ->
+            val id = "bulk-$i"
+            queue.enqueue(task(id))
+            queue.claimNext(nowMs = i.toLong())
+            queue.complete(id, nowMs = i.toLong() + 1)
+        }
+        // 100 条终态历史 + 0 活动；额外 25 条最旧终态被淘汰。
+        assertEquals(TransferQueue.DEFAULT_MAX_TERMINAL_HISTORY, queue.snapshot().size)
+        assertNull(queue.get("bulk-0"))
+        assertNotNull(queue.get("bulk-${TransferQueue.DEFAULT_MAX_TERMINAL_HISTORY + 24}"))
+    }
 }

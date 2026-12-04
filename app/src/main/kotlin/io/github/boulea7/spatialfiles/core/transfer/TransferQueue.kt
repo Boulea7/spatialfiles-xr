@@ -92,6 +92,14 @@ class TransferSpeedMeter {
  */
 class TransferQueue(
     private val maxConcurrent: Int = AppSettings.MAX_TRANSFER_CONCURRENCY,
+    /**
+     * 终态历史保留上限：COMPLETED / FAILED / CANCELLED 任务最多保留最近
+     * [maxTerminalHistory] 条（按入队顺序淘汰最旧的终态）；QUEUED / RUNNING
+     * 等非终态任务永不淘汰。30 分钟浸泡中每次复制 / 取消 / 重试都会产生任务，
+     * 没有本上限时 [tasks] 与 [meters] 两个 LinkedHashMap 随会话无限增长
+     * （SoakSimulationTest 断言该边界）。
+     */
+    private val maxTerminalHistory: Int = DEFAULT_MAX_TERMINAL_HISTORY,
 ) {
     private val tasks = LinkedHashMap<String, TransferTask>()
     private val meters = HashMap<String, TransferSpeedMeter>()
@@ -100,6 +108,7 @@ class TransferQueue(
     fun enqueue(task: TransferTask): TransferTask {
         tasks[task.id] = task
         meters[task.id] = TransferSpeedMeter()
+        evictTerminalHistoryLocked()
         return task
     }
 
@@ -221,6 +230,7 @@ class TransferQueue(
             finishedAtEpochMs = nowMs,
         )
         tasks[id] = finished
+        evictTerminalHistoryLocked()
         return finished
     }
 
@@ -237,6 +247,7 @@ class TransferQueue(
             finishedAtEpochMs = nowMs,
         )
         tasks[id] = failed
+        evictTerminalHistoryLocked()
         return failed
     }
 
@@ -257,6 +268,7 @@ class TransferQueue(
             finishedAtEpochMs = nowMs,
         )
         tasks[id] = cancelled
+        evictTerminalHistoryLocked()
         return cancelled
     }
 
@@ -283,5 +295,28 @@ class TransferQueue(
         tasks[id] = reset
         meters[id] = TransferSpeedMeter()
         return reset
+    }
+
+    /**
+     * 淘汰最旧的终态任务，直到终态数 ≤ [maxTerminalHistory]。
+     * 调用方已持有本队列锁（所有公开方法均 `@Synchronized`）。非终态任务一律保留，
+     * 因此 `tasks.size` 的上界 = [maxTerminalHistory] + 当前非终态任务数。
+     */
+    private fun evictTerminalHistoryLocked() {
+        if (maxTerminalHistory <= 0) return
+        val terminalIds = tasks.entries
+            .filter { it.value.isTerminal }
+            .map { it.key }
+        val excess = terminalIds.size - maxTerminalHistory
+        if (excess <= 0) return
+        terminalIds.subList(0, excess).forEach { id ->
+            tasks.remove(id)
+            meters.remove(id)
+        }
+    }
+
+    companion object {
+        /** W2 传输列表 / 队列保留的最近终态任务数；超出后淘汰最旧终态，活动任务不淘汰。 */
+        const val DEFAULT_MAX_TERMINAL_HISTORY: Int = 100
     }
 }
