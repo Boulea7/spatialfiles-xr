@@ -65,6 +65,8 @@ import java.io.FileInputStream
  *   real-preview-image-opaque-zh.png  image stage with opaque glass surfaces
  *   real-preview-pdf-zh.png         PDF page mock + page controls + transfers
  *   real-preview-zip-zh.png        real ZipTreeBuilder hierarchy + entry actions + transfers
+ *   real-preview-zip-tree-zh.png   detail-3 focus: full expanded ZIP tree only, taller
+ *                                  920x1040dp -> 1840x2080px, transfer card hidden
  *   real-transfers-zh.png          full five-state transfer list (focused card)
  *
  * Spatial hosts (DefaultWindowContainer / WindowContainer / navigator / haptic /
@@ -272,6 +274,21 @@ class StoreScreenScreenshotTest {
     }
 
     @Test
+    @Config(qualifiers = StoreScreenFixtures.W2_ZIP_TREE_QUALIFIERS, application = Application::class)
+    fun realPreviewZipTreeChinese() {
+        // detail-3 专用干净场景：W2 只展示 ZIP 内容——默认展开的 12 个条目
+        // （含三层目录）在加高窗口内完整排布、不截断半行；传输任务区不渲染，
+        // 标题行右侧带真实的信息 / 关闭按钮。
+        captureStorePng(
+            fileName = "real-preview-zip-tree-zh.png",
+            expectedWidthPx = StoreScreenFixtures.W2_ZIP_TREE_WIDTH_PX,
+            expectedHeightPx = StoreScreenFixtures.W2_ZIP_TREE_HEIGHT_PX,
+        ) {
+            ZipTreeFocusHost(StoreScreenFixtures.zipTree())
+        }
+    }
+
+    @Test
     @Config(qualifiers = StoreScreenFixtures.W2_QUALIFIERS, application = Application::class)
     fun realTransfersChinese() {
         // 独立焦点卡：五态传输任务（进行/完成/失败/取消/排队 + 上传/复制方向）全部入镜。
@@ -340,6 +357,21 @@ class StoreScreenScreenshotTest {
         FilesTextDensity(controller) {
             Box(modifier = Modifier.fillMaxSize().background(CaptureBackdrop)) {
                 PreviewWindowContent(controller = controller, actions = NoopFilesActions, onClose = { })
+            }
+        }
+    }
+
+    /** detail-3 焦点宿主：真实 W2 内容树，但隐藏传输卡，ZIP 树占满加高窗口。 */
+    @Composable
+    private fun ZipTreeFocusHost(controller: FileCabinetController) {
+        FilesTextDensity(controller) {
+            Box(modifier = Modifier.fillMaxSize().background(CaptureBackdrop)) {
+                PreviewWindowContent(
+                    controller = controller,
+                    actions = NoopFilesActions,
+                    onClose = { },
+                    showTransferCard = false,
+                )
             }
         }
     }

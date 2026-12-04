@@ -122,9 +122,10 @@ uv run --with pillow python3 tools/make_poster.py
 python3 -I tools/vibelab_check.py .
 ```
 
-The 23 rendered screens (xhdpi density 2.0; W1 qualifiers
+The 24 rendered screens (xhdpi density 2.0; W1 qualifiers
 `w1120dp-h680dp-xhdpi` → 2240×1360 px, W2 `w920dp-h780dp-xhdpi` →
-1840×1560 px):
+1840×1560 px; the detail-3 ZIP-tree focus uses the taller
+`w920dp-h1040dp-xhdpi` → 1840×2080 px):
 
 | File | Size (px) | Screen |
 | --- | --- | --- |
@@ -145,6 +146,7 @@ The 23 rendered screens (xhdpi density 2.0; W1 qualifiers
 | `real-preview-image-zh.png` / `real-preview-image-opaque-zh.png` | 1840×1560 | Image stage (natural `size · format · WxH` meta) + transfers |
 | `real-preview-pdf-zh.png` | 1840×1560 | PDF page mock + page controls + transfers |
 | `real-preview-zip-zh.png` | 1840×1560 | ZipTreeBuilder hierarchy with row actions + transfers |
+| `real-preview-zip-tree-zh.png` | 1840×2080 | detail-3 focus: the full default-expanded ZIP tree (all 12 entries across three levels) in a taller W2 with the transfer card hidden and the info button in the header row |
 | `real-transfers-zh.png` | 1840×1560 | Five-state transfer list focus card |
 
 The SMB captures (`real-smb-form-*`, `real-smb-fullwidth-zh.png`,
@@ -186,7 +188,7 @@ contrast-checked):
 | --- | --- | --- |
 | `detail-1.jpg` | `real-preview-image-zh.png` | 文件柜主窗 + 独立预览窗 · 传输状态实时可见 (the original card; `--caption` / `--caption-en` still override its title) |
 | `detail-2.jpg` | `real-preview-pdf-zh.png` (fallback `real-preview-image-zh.png`) | PDF 文档，头显里直接看 — PDF/image preview without switching apps |
-| `detail-3.jpg` | `real-preview-zip-zh.png` | ZIP 浏览与解压 — expand the tree, preview one entry, extract all |
+| `detail-3.jpg` | `real-preview-zip-tree-zh.png` (fallback `real-preview-zip-zh.png`) | ZIP 浏览与解压 — expand the tree, preview one entry, extract all |
 | `detail-4.jpg` | `real-gazedrop-inbox-zh.png` (fallback `real-cabinet-zh.png`) | GazeDrop 收件箱直达 — delivered files open with one tap |
 
 All outputs are re-encoded to exact pixel dimensions; the poster and square

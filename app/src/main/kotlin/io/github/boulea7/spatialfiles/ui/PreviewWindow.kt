@@ -83,9 +83,16 @@ internal fun PreviewWindowContent(
     actions: FilesActions,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    // 商店 ZIP 树焦点截图使用：只渲染标题行 + 预览舞台（ZIP 树占满剩余高度），
+    // 不放置下半传输任务卡，保证整棵树在可视范围内完整展开、不截断半行。
+    showTransferCard: Boolean = true,
 ) {
     DisposableEffect(Unit) {
         onDispose { controller.markPreviewWindowClosed() }
+    }
+    val openPreviewInfo: () -> Unit = {
+        actions.select()
+        controller.previewInfoOpen = true
     }
     Box(
         modifier = modifier
@@ -102,17 +109,22 @@ internal fun PreviewWindowContent(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
         ) {
-            PreviewHeader(controller, onClose)
+            PreviewHeader(controller, onClose, onInfo = openPreviewInfo)
             val session = controller.preview
             if (session == null) {
                 PreviewEmpty(controller, Modifier.weight(1f).fillMaxWidth())
-            } else {
+            } else if (showTransferCard) {
                 // ZIP 树需要更多纵向空间展示层级；其余舞台保持 1.15:1 与传输卡分配。
                 val stageWeight = if (session.kind == PreviewKind.ZIP) 1.7f else 1.15f
                 PreviewStage(controller, actions, session, Modifier.weight(stageWeight).fillMaxWidth())
                 PreviewToolbar(controller, actions, session.kind)
+            } else {
+                // 焦点截图模式：舞台占满标题行以下的全部高度。
+                PreviewStage(controller, actions, session, Modifier.weight(1f).fillMaxWidth())
             }
-            TransferCard(controller, actions, Modifier.weight(1f).fillMaxWidth())
+            if (showTransferCard) {
+                TransferCard(controller, actions, Modifier.weight(1f).fillMaxWidth())
+            }
         }
         if (controller.previewInfoOpen && controller.preview != null) {
             PreviewInfoCard(controller, controller.preview!!)
@@ -121,7 +133,11 @@ internal fun PreviewWindowContent(
 }
 
 @Composable
-private fun PreviewHeader(controller: FileCabinetController, onClose: () -> Unit) {
+private fun PreviewHeader(
+    controller: FileCabinetController,
+    onClose: () -> Unit,
+    onInfo: () -> Unit,
+) {
     val copy = controller.copy
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space3)) {
         Box(
@@ -139,6 +155,14 @@ private fun PreviewHeader(controller: FileCabinetController, onClose: () -> Unit
                 Text(it.entry.name, fontSize = SpatialTokens.MetaSize, fontWeight = SpatialTokens.RegularWeight, color = SpatialTokens.TextMuted, maxLines = 1)
             }
         }
+        // 文件信息入口固定在标题行右侧（关闭按钮左边）：ZIP/文本等没有缩放工具栏
+        // 的类型里，它不再孤零零悬在舞台与传输卡之间的空白行中央。
+        FilesIconButton(
+            icon = PicoIcons.Outlined.Info,
+            contentDescription = copy.previewInfo,
+            onClick = onInfo,
+            tone = FilesTone.SECONDARY,
+        )
         FilesIconButton(
             icon = FilesIcons.Close,
             contentDescription = copy.w2Close,
@@ -551,6 +575,11 @@ private fun ExternalStage(
 @Composable
 private fun PreviewToolbar(controller: FileCabinetController, actions: FilesActions, kind: PreviewKind) {
     val copy = controller.copy
+    // 文件信息入口已移到 PreviewHeader 标题行右侧。TEXT / ZIP 自带滚动与解压
+    // 动作，VIDEO/AUDIO/EXTERNAL 的外部打开在舞台态内，都没有缩放/翻页控件：
+    // 直接返回、不发射空 Row，避免在舞台与传输卡之间留下一个孤零零的居中按钮
+    // 和额外的 spacedBy 间距。
+    if (kind != PreviewKind.IMAGE && kind != PreviewKind.PDF) return
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center,
@@ -626,15 +655,9 @@ private fun PreviewToolbar(controller: FileCabinetController, actions: FilesActi
                     onClick = { actions.select(); controller.zoomPdfBy(1.2f) },
                 )
             }
-            // TEXT / ZIP 自带滚动与解压动作；VIDEO/AUDIO/EXTERNAL 的外部打开在舞台态内，
-            // 工具栏只保留信息入口，避免出现对当前类型无效的缩放按钮。
+            // 其余类型在函数开头已提前返回；这里的 else 仅为 when 穷尽性保留。
             else -> Unit
         }
-        FilesIconButton(
-            icon = PicoIcons.Outlined.Info,
-            contentDescription = copy.previewInfo,
-            onClick = { actions.select(); controller.previewInfoOpen = true },
-        )
     }
 }
 

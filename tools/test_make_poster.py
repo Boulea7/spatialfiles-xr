@@ -521,7 +521,13 @@ class DetailSpecPipelineTests(unittest.TestCase):
             # The GazeDrop card must come from the dedicated real render.
             self.assertIn("detail-4.jpg <- store/screens/real-gazedrop-inbox-zh.png", output)
             self.assertIn("detail-2.jpg <- store/screens/real-preview-pdf-zh.png", output)
-            self.assertIn("detail-3.jpg <- store/screens/real-preview-zip-zh.png", output)
+            # detail-3 uses the dedicated clean ZIP-tree focus render (the full
+            # expanded tree in a taller W2 with the transfer card hidden); the
+            # combined ZIP+transfers capture remains the fallback candidate.
+            self.assertIn("detail-3.jpg <- store/screens/real-preview-zip-tree-zh.png", output)
+            zip_spec = next(s for s in mp.DEFAULT_DETAIL_SPECS if s.filename == "detail-3.jpg")
+            self.assertEqual(zip_spec.sources[0], "real-preview-zip-tree-zh.png")
+            self.assertIn("real-preview-zip-zh.png", zip_spec.sources)
             # Every detail card logs a contrast-checked corner badge.
             self.assertGreaterEqual(output.count("detail corner badge"), 4)
 

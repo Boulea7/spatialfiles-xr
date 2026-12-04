@@ -24,6 +24,16 @@ object StoreScreenFixtures {
     const val W2_WIDTH_PX: Int = 920 * 2
     const val W2_HEIGHT_PX: Int = 780 * 2
 
+    /**
+     * detail-3 专用的 ZIP 树焦点窗口：宽度与 W2 一致（xhdpi 下 1840px），
+     * 高度加高到 1040dp（2080px），让默认全部展开的 12 个 ZIP 条目
+     * （12 行 × 60dp 命中行高 + 标题行/窗口与卡片内边距）在可视范围内
+     * 完整排布，不出现半行截断。
+     */
+    const val W2_ZIP_TREE_QUALIFIERS: String = "w920dp-h1040dp-xhdpi"
+    const val W2_ZIP_TREE_WIDTH_PX: Int = 920 * 2
+    const val W2_ZIP_TREE_HEIGHT_PX: Int = 1040 * 2
+
     fun cabinet(
         locale: Locale = Locale.ZH_CN,
         opaque: Boolean = false,
@@ -129,6 +139,16 @@ object StoreScreenFixtures {
             PreviewKindSample.EXTERNAL -> "产品演示.mp4"
         }
         val entry = entries.first { it.name == targetName }
+        openPreview(entry)
+    }
+
+    /**
+     * detail-3 专用 ZIP 树焦点状态：打开 `演示素材.zip`（默认展开前两层目录，
+     * 12 个条目全部在树中），但不播种传输任务；测试宿主再隐藏传输卡，
+     * 画面只保留标题行（含右侧信息/关闭按钮）与完整 ZIP 树。
+     */
+    fun zipTree(): FileCabinetController = cabinet().apply {
+        val entry = entries.first { it.name == "演示素材.zip" }
         openPreview(entry)
     }
 

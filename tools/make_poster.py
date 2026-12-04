@@ -28,7 +28,9 @@ screens rendered by `./gradlew :app:recordStoreScreens` into
 `store/screens/real-*.png` and composites `real-cabinet-zh.png` (W1 file cabinet)
 into the wide poster. The four detail cards map to
 `real-preview-image-zh.png` (image preview), `real-preview-pdf-zh.png` (PDF
-preview), `real-preview-zip-zh.png` (ZIP tree / extract) and
+preview), `real-preview-zip-tree-zh.png` (clean ZIP-tree focus: the full
+expanded hierarchy with no transfer card; falls back to
+`real-preview-zip-zh.png`, the ZIP tree plus transfers) and
 `real-gazedrop-inbox-zh.png` (GazeDrop inbox; falls back to
 `real-cabinet-zh.png`). When a screen is absent it falls back to the built-in
 clean mock of the two-window UI so the pipeline still ships spec-valid
@@ -80,6 +82,34 @@ except ImportError:  # pragma: no cover
         "On a non-externally-managed Python you may also use:  python3 -m pip install --user pillow\n"
     )
     raise SystemExit(2)
+
+# ``python3 -I script.py`` (isolated mode implies -P on Python 3.11+) does not
+# prepend the script's own directory to sys.path; ensure the sibling
+# cjk_wrap module is importable both when this file is run as a script and when
+# it is imported by the unittest suite (which already inserts tools/).
+_TOOLS_DIR = Path(__file__).resolve().parent
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
+
+# The Pillow-free CJK wrapping core (tokenizer, greedy wrap_text and the
+# 避头尾 kinsoku rules) lives in cjk_wrap.py so it is testable under
+# ``python3 -I`` without Pillow and shared with the vibelab-starter template.
+# The names are re-exported here so existing callers/tests using
+# ``make_poster.wrap_text`` and friends keep working.
+from cjk_wrap import (  # noqa: E402
+    CJK_UNBREAKABLE_WORDS,
+    KINSUKU_LINE_END_FORBIDDEN,
+    KINSUKU_LINE_START_FORBIDDEN,
+    _CJK_PUNCT_CHARS,
+    _CJK_PUNCT_RANGES,
+    _WrapToken,
+    _render_tokens,
+    apply_kinsoku,
+    is_cjk_punct_char,
+    is_han_char,
+    tokenize_cjk,
+    wrap_text,
+)
 
 W, H = 2560, 1440
 SQUARE = 1024
@@ -179,7 +209,7 @@ DEFAULT_DETAIL_SPECS: tuple[DetailSpec, ...] = (
     ),
     DetailSpec(
         "detail-3.jpg",
-        ("real-preview-zip-zh.png",),
+        ("real-preview-zip-tree-zh.png", "real-preview-zip-zh.png"),
         "ZIP 浏览与解压",
         "Browse ZIP contents and extract in one tap",
         "目录一层层展开，单个文件可以先预览，也能一键全部解压。",
@@ -340,201 +370,9 @@ def text_width(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont) 
     return box[2] - box[0]
 
 
-# Small lexicon of common Chinese two- (and three-) character store-copy words
-# that must never be split across two lines. The list covers this template's
-# own marketing copy plus the most frequent store-listing words; unknown Han
-# runs still get the every-two-Han-character boundary preference in wrap_text.
-CJK_UNBREAKABLE_WORDS: frozenset[str] = frozenset(
-    """
-    高频 自动 窗口 多窗 协同 状态 实时 同步 中英 双语 模板 空间 应用 质量
-    主窗 第二 热区 图标 管线 按钮 计数 详情 检视 打开 右侧 体验 独立 分享
-    基本 要求 点击 下方 手势 返回 生命 周期 提示 声音 招呼 问候 本次 每次
-    对齐 特性 标签 发布 指南 字段 平台 渲染 截图 海报 商店 上架 提交 审核
-    安装 启动 页面 交互 动画 透明 圆角 卡片 徽章 胶囊 对比 换行 断行 主窗口
-    第二窗口 检视窗 提示音 计数详情
-    """.split()
-)
-
-# CJK / full-width punctuation after which a line break is preferred, plus the
-# Chinese interpunct 间隔号 (U+00B7 middle dot, U+30FB katakana middle dot,
-# U+2022 bullet).
-_CJK_PUNCT_CHARS = set("，。、；：？！“”‘’（）《》【】〈〉…—·・•～￥％")
-_CJK_PUNCT_RANGES = ((0x3000, 0x303F), (0xFF00, 0xFFEF))
-
-
-def is_han_char(ch: str) -> bool:
-    """True for CJK Unified Ideographs (including Ext A and Ext B)."""
-    o = ord(ch)
-    return (
-        0x4E00 <= o <= 0x9FFF
-        or 0x3400 <= o <= 0x4DBF
-        or 0x20000 <= o <= 0x2A6DF
-        or 0x2A700 <= o <= 0x2B73F
-    )
-
-
-def is_cjk_punct_char(ch: str) -> bool:
-    if ch in _CJK_PUNCT_CHARS:
-        return True
-    o = ord(ch)
-    return any(lo <= o <= hi for lo, hi in _CJK_PUNCT_RANGES)
-
-
-class _WrapToken(tuple):
-    """Atomic wrapping token: ``(kind, text)`` with kind in
-    ``nl | sp | word | han | punct``."""
-
-    __slots__ = ()
-
-    def __new__(cls, kind: str, text: str) -> "_WrapToken":
-        return tuple.__new__(cls, (kind, text))
-
-    @property
-    def kind(self) -> str:
-        return self[0]
-
-    @property
-    def text(self) -> str:
-        return self[1]
-
-
-def tokenize_cjk(
-    text: str,
-    unbreakable: frozenset[str] | set[str] = CJK_UNBREAKABLE_WORDS,
-) -> list[_WrapToken]:
-    """Split text into atomic wrapping units.
-
-    * ASCII/Latin/digit runs (with attached ASCII punctuation such as
-      ``Multi-window`` or ``ZH/EN``) stay one ``word`` token, so an ASCII
-      word is never broken in the middle.
-    * Han runs are greedily matched against ``unbreakable`` words (longest
-      first); a matched word becomes one atomic ``han`` token and is never
-      split.
-    * Each CJK/full-width punctuation mark (and the interpunct) is its own
-      ``punct`` token; the greedy wrapper breaks right after it.
-    * Whitespace runs collapse to one ``sp`` token; ``\\n`` is a hard ``nl``.
-    """
-    words = sorted(unbreakable, key=len, reverse=True)
-    tokens: list[_WrapToken] = []
-    i = 0
-    n = len(text)
-    while i < n:
-        ch = text[i]
-        if ch == "\n":
-            tokens.append(_WrapToken("nl", ch))
-            i += 1
-        elif ch.isspace():
-            j = i + 1
-            while j < n and text[j].isspace() and text[j] != "\n":
-                j += 1
-            tokens.append(_WrapToken("sp", text[i:j]))
-            i = j
-        elif is_han_char(ch):
-            matched: str | None = None
-            for word in words:
-                if len(word) >= 2 and text.startswith(word, i):
-                    matched = word
-                    break
-            if matched is not None:
-                tokens.append(_WrapToken("han", matched))
-                i += len(matched)
-            else:
-                tokens.append(_WrapToken("han", ch))
-                i += 1
-        elif is_cjk_punct_char(ch):
-            tokens.append(_WrapToken("punct", ch))
-            i += 1
-        else:
-            j = i + 1
-            while j < n:
-                cj = text[j]
-                if cj.isspace() or cj == "\n" or is_han_char(cj) or is_cjk_punct_char(cj):
-                    break
-                j += 1
-            tokens.append(_WrapToken("word", text[i:j]))
-            i = j
-    return tokens
-
-
-def _render_tokens(tokens: list[_WrapToken], start: int, end: int) -> str:
-    """Concatenate tokens for a line, collapsing whitespace to one space and
-    stripping trailing spaces (matching the historical wrap_cjk output)."""
-    out = ""
-    for tok in tokens[start:end]:
-        if tok.kind == "sp":
-            if out and not out.endswith(" "):
-                out += " "
-        else:
-            out += tok.text
-    return out.rstrip()
-
-
-def wrap_text(
-    text: str,
-    max_width: int | float,
-    measure: Callable[[str], float],
-    unbreakable: frozenset[str] | set[str] = CJK_UNBREAKABLE_WORDS,
-) -> list[str]:
-    """Greedy CJK-aware line wrapping with word protection.
-
-    This is the Pillow-free core of :func:`wrap_cjk`; ``measure`` maps a
-    candidate line string to its rendered width (tests pass a simple counting
-    measurer). Rules:
-
-    1. ASCII ``word`` tokens are atomic — never break inside a Latin word.
-    2. The greedy scan breaks immediately after a fitting CJK punctuation mark,
-       space or interpunct, so Chinese copy prefers those boundaries.
-    3. Words in ``unbreakable`` are atomic; for ordinary runs of single Han
-       characters the forced break is shifted to an even Han-character
-       boundary when possible (the "break every two Han chars" preference),
-       which keeps common two-character words together even without a lexicon
-       entry.
-    """
-    tokens = tokenize_cjk(text, unbreakable)
-    lines: list[str] = []
-    start = 0
-    i = 0
-    n = len(tokens)
-    while i < n:
-        tok = tokens[i]
-        if tok.kind == "nl":
-            lines.append(_render_tokens(tokens, start, i))
-            start = i + 1
-            i += 1
-            continue
-
-        current = _render_tokens(tokens, start, i)
-        candidate = _render_tokens(tokens, start, i + 1)
-        if i == start or not current.strip() or measure(candidate) <= max_width:
-            i += 1
-            continue
-
-        # Overflow before token i. Pair-boundary preference for bare Han runs:
-        # if the overflow token and the previous token are both single Han
-        # chars and the trailing singleton-Han run on the line is odd, move the
-        # break one token earlier so the finished line ends at an even Han
-        # boundary and the two-character rhythm is preserved.
-        if (
-            tok.kind == "han"
-            and len(tok.text) == 1
-            and i - 1 > start
-            and tokens[i - 1].kind == "han"
-            and len(tokens[i - 1].text) == 1
-        ):
-            run_len = 0
-            j = i - 1
-            while j >= start and tokens[j].kind == "han" and len(tokens[j].text) == 1:
-                run_len += 1
-                j -= 1
-            if run_len % 2 == 1:
-                lines.append(_render_tokens(tokens, start, i - 1))
-                start = i - 1
-                continue
-
-        lines.append(current)
-        start = i
-    lines.append(_render_tokens(tokens, start, n))
-    return lines
+# CJK-aware wrapping core (tokenizer, greedy ``wrap_text`` and the
+# 避头尾 kinsoku rules) lives in ``cjk_wrap.py`` and is re-exported at
+# the top of this module; ``wrap_cjk`` below is the Pillow adapter.
 
 
 def wrap_cjk(
@@ -545,9 +383,11 @@ def wrap_cjk(
 ) -> list[str]:
     """Wrap ``text`` to ``max_width`` pixels using the loaded Pillow font.
 
-    See :func:`wrap_text` for the breaking rules (ASCII words stay intact,
-    Chinese breaks prefer punctuation/spaces/interpunct and protected
-    two-character words).
+    See :func:`wrap_text` in :mod:`cjk_wrap` for the breaking rules (ASCII
+    words stay intact, Chinese breaks prefer punctuation/spaces/interpunct
+    and protected two-character words, plus 避头尾: closing punctuation is
+    squeezed onto the previous line and opening brackets are pushed to the
+    next line so no line starts/ends with a forbidden mark).
     """
     return wrap_text(text, int(max_width), lambda line: text_width(draw, line, font))
 
