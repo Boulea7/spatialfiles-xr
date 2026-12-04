@@ -31,7 +31,9 @@ import io.github.boulea7.spatialfiles.state.FileCabinetController
 import io.github.boulea7.spatialfiles.state.FilesActions
 import io.github.boulea7.spatialfiles.ui.CabinetScreen
 import io.github.boulea7.spatialfiles.ui.FilesTextDensity
+import io.github.boulea7.spatialfiles.ui.LocalImageBitmapLoader
 import io.github.boulea7.spatialfiles.ui.PreviewWindowContent
+import io.github.boulea7.spatialfiles.platform.preview.AndroidImageBitmapLoader
 import androidx.compose.ui.unit.dp
 
 /** 独立第二窗口固定 id（SPEC §4.1-2：W2 幂等路由，禁止每次点击 new 容器）。 */
@@ -102,7 +104,11 @@ private fun FilesWorkspaceRoot() {
     LaunchedEffect(controller.openWindowTick) {
         if (controller.openWindowTick > 0) actions.openPreviewWindow()
     }
-    CabinetScreen(controller = controller, actions = actions)
+    // W1 网格/列表缩略图走真实 ContentResolver 位图链路（IO 采样 + LruCache）。
+    val imageLoader = remember(context) { AndroidImageBitmapLoader(context.applicationContext) }
+    CompositionLocalProvider(LocalImageBitmapLoader provides imageLoader) {
+        CabinetScreen(controller = controller, actions = actions)
+    }
 }
 
 /** W2 根：独立的触觉/音效/导航绑定；传输进度由控制器真实复制协程 / TransferQueue 驱动。 */
@@ -116,11 +122,15 @@ private fun PreviewWindowHost() {
     val actions = remember(controller, haptic, audio, navigator, context) {
         ProductionFilesActions(controller, haptic, audio, navigator, context)
     }
-    PreviewWindowContent(
-        controller = controller,
-        actions = actions,
-        onClose = { actions.closePreviewWindow() },
-    )
+    // W2 大图舞台共用同一真实位图加载端口。
+    val imageLoader = remember(context) { AndroidImageBitmapLoader(context.applicationContext) }
+    CompositionLocalProvider(LocalImageBitmapLoader provides imageLoader) {
+        PreviewWindowContent(
+            controller = controller,
+            actions = actions,
+            onClose = { actions.closePreviewWindow() },
+        )
+    }
 }
 
 /**

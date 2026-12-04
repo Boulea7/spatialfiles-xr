@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,14 +23,19 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -55,12 +61,14 @@ import com.pico.spatial.ui.design.icons.filled.*
 import com.pico.spatial.ui.foundation.hover.spatialHoverEffect
 import io.github.boulea7.spatialfiles.core.model.AppLocale
 import io.github.boulea7.spatialfiles.core.model.FileEntry
+import io.github.boulea7.spatialfiles.core.preview.ImageSampling
 import io.github.boulea7.spatialfiles.core.preview.PreviewKind
 import io.github.boulea7.spatialfiles.core.preview.TypeRouter
 import io.github.boulea7.spatialfiles.i18n.FilesCopy
 import io.github.boulea7.spatialfiles.i18n.FilesI18n
 import io.github.boulea7.spatialfiles.icons.FilesIcons
 import io.github.boulea7.spatialfiles.platform.LaunchActivity
+import io.github.boulea7.spatialfiles.platform.preview.ImageBitmapLoader
 import io.github.boulea7.spatialfiles.state.FileCabinetController
 import io.github.boulea7.spatialfiles.tokens.SpatialTokens
 import io.github.boulea7.spatialfiles.tokens.spatialGlassSurface
@@ -76,6 +84,28 @@ import java.util.Locale
  * 测试宿主未提供时默认 false（玻璃分支）。
  */
 val LocalOpaqueSurfaces = staticCompositionLocalOf { false }
+
+/**
+ * 真实位图加载端口（W1 网格/列表缩略图与 W2 大图舞台共用）：生产由 Main 两个根
+ * 注入 `AndroidImageBitmapLoader`，截图测试注入同步确定性 fake；未提供时
+ * [rememberLoadedImageBitmap] 返回 null，瓷砖 / 舞台回退原有类型图标与底色。
+ */
+val LocalImageBitmapLoader = staticCompositionLocalOf<ImageBitmapLoader?> { null }
+
+/**
+ * 按 [entry] 与长边上限 [maxLongEdgePx] 加载位图。条目 / 采样档 / loader 变化时
+ * 重新加载；首帧与加载失败返回 null（调用方保留瓷砖底色与类型图标占位）。
+ */
+@Composable
+fun rememberLoadedImageBitmap(entry: FileEntry, maxLongEdgePx: Int): ImageBitmap? {
+    val loader = LocalImageBitmapLoader.current
+    var bitmap by remember(entry.id, maxLongEdgePx) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(entry.id, maxLongEdgePx, loader) {
+        val current = loader ?: return@LaunchedEffect
+        bitmap = runCatching { current.loadImage(entry, maxLongEdgePx) }.getOrNull()
+    }
+    return bitmap
+}
 
 /** 当前语言的完整双语文案表（由 [FilesTextDensity] 按控制器 locale 提供）；
  *  通用覆盖层的无障碍标签等默认从这里取，避免硬编码英文（评审 FilesKit #19/#20）。 */
@@ -363,6 +393,14 @@ fun FileTypeTile(
     size: Dp = 48.dp,
 ) {
     val kind = TypeRouter.route(entry.name, entry.mimeHint)
+    // 图片类型瓷砖接入真实缩略图（320px 采样档）；加载中 / 失败时 thumb 为 null，
+    // 保留外层瓷砖底色与原有 Picture 图标分支。CabinetScreen 的四个调用点
+    // （FileRow 52dp / FileGridCard 60dp 等）无需改动即全部获得缩略图。
+    val thumb = if (kind == PreviewKind.IMAGE) {
+        rememberLoadedImageBitmap(entry, ImageSampling.THUMBNAIL_LONG_EDGE_PX)
+    } else {
+        null
+    }
     val (bg, ink, icon, badge) = when {
         entry.isDirectory -> TileStyle(SpatialTokens.TileBlueBg, SpatialTokens.TileBlueInk, PicoIcons.Outlined.Folder, null)
         kind == PreviewKind.IMAGE -> TileStyle(SpatialTokens.TileVioletBg, SpatialTokens.TileVioletInk, PicoIcons.Outlined.Picture, null)
@@ -384,7 +422,16 @@ fun FileTypeTile(
             .background(bg),
         contentAlignment = Alignment.Center,
     ) {
-        if (badge != null) {
+        if (thumb != null) {
+            Image(
+                bitmap = thumb,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(RoundedCornerShape(SpatialTokens.RadiusIcon)),
+            )
+        } else if (badge != null) {
             Text(
                 text = badge,
                 fontSize = (size.value * 0.26f).sp,

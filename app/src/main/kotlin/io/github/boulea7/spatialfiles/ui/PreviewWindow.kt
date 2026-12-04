@@ -1,5 +1,6 @@
 package io.github.boulea7.spatialfiles.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
@@ -61,6 +63,7 @@ import io.github.boulea7.spatialfiles.core.model.TransferDirection
 import io.github.boulea7.spatialfiles.core.model.TransferState
 import io.github.boulea7.spatialfiles.core.model.TransferTask
 import io.github.boulea7.spatialfiles.core.path.PathUtils
+import io.github.boulea7.spatialfiles.core.preview.ImageSampling
 import io.github.boulea7.spatialfiles.core.preview.PreviewKind
 import io.github.boulea7.spatialfiles.core.stats.ByteFormat
 import io.github.boulea7.spatialfiles.core.zip.ZipTreeNode
@@ -210,6 +213,9 @@ private fun ImageStage(
     modifier: Modifier = Modifier,
 ) {
     val copy = controller.copy
+    // 真实图片链路：W2 大图按 2048 长边采样经 LocalImageBitmapLoader 加载；
+    // 加载首帧 / 失败时 previewBitmap 为 null，回退原 120dp Picture 图标。
+    val previewBitmap = rememberLoadedImageBitmap(session.entry, ImageSampling.PREVIEW_MAX_LONG_EDGE_PX)
     val focusRequester = remember { FocusRequester() }
     // 手势帮助条默认收起：不常驻舞台、不进入商店主图；由舞台右上角帮助按钮打开。
     var showGestureHelp by remember { mutableStateOf(false) }
@@ -247,25 +253,53 @@ private fun ImageStage(
         contentAlignment = Alignment.Center,
     ) {
         Column(
+            modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
         ) {
-            // 变换只作用于图片内容层（当前为类型大图标；真实位图接入后替换为 ImageDecoder 采样图），
-            // 文件名与元信息行固定，不随捏合缩放 / 旋转 / 平移（评审 PreviewWindow #4）。
-            Icon(
-                PicoIcons.Outlined.Picture,
-                contentDescription = null,
-                tint = SpatialTokens.TileVioletInk,
+            // 变换只作用于图片内容层（真实位图或占位大图标），
+            // 文件名与元信息行固定在 Column 底部，不随捏合缩放 / 旋转 / 平移
+            // （评审 PreviewWindow #4）。
+            Box(
                 modifier = Modifier
-                    .size(120.dp)
-                    .graphicsLayer(
-                        scaleX = controller.imageZoom,
-                        scaleY = controller.imageZoom,
-                        rotationZ = controller.imageRotationDegrees.toFloat(),
-                        translationX = controller.imagePanX,
-                        translationY = controller.imagePanY,
-                    ),
-            )
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (previewBitmap != null) {
+                    Image(
+                        bitmap = previewBitmap,
+                        contentDescription = session.entry.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 8.dp)
+                            .clip(RoundedCornerShape(SpatialTokens.RadiusPanel))
+                            .graphicsLayer(
+                                scaleX = controller.imageZoom,
+                                scaleY = controller.imageZoom,
+                                rotationZ = controller.imageRotationDegrees.toFloat(),
+                                translationX = controller.imagePanX,
+                                translationY = controller.imagePanY,
+                            ),
+                    )
+                } else {
+                    Icon(
+                        PicoIcons.Outlined.Picture,
+                        contentDescription = null,
+                        tint = SpatialTokens.TileVioletInk,
+                        modifier = Modifier
+                            .size(120.dp)
+                            .graphicsLayer(
+                                scaleX = controller.imageZoom,
+                                scaleY = controller.imageZoom,
+                                rotationZ = controller.imageRotationDegrees.toFloat(),
+                                translationX = controller.imagePanX,
+                                translationY = controller.imagePanY,
+                            ),
+                    )
+                }
+            }
             Text(
                 session.entry.name,
                 fontSize = SpatialTokens.TitleSmSize,

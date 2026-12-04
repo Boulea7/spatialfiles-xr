@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -21,6 +22,7 @@ import io.github.boulea7.spatialfiles.state.NoopFilesActions
 import io.github.boulea7.spatialfiles.ui.CabinetScreen
 import io.github.boulea7.spatialfiles.ui.FilesTextDensity
 import io.github.boulea7.spatialfiles.ui.FormCard
+import io.github.boulea7.spatialfiles.ui.LocalImageBitmapLoader
 import io.github.boulea7.spatialfiles.ui.PreviewWindowContent
 import io.github.boulea7.spatialfiles.ui.SavedServersCard
 import io.github.boulea7.spatialfiles.ui.SettingsScreen
@@ -335,8 +337,11 @@ class StoreScreenScreenshotTest {
     @Composable
     private fun MainHost(controller: FileCabinetController) {
         FilesTextDensity(controller) {
-            Box(modifier = Modifier.fillMaxSize().background(CaptureBackdrop)) {
-                CabinetScreen(controller = controller, actions = NoopFilesActions)
+            // 截图 seam：图片瓷砖注入确定性 Canvas 样图（生产由 Main 根提供真实加载器）。
+            CompositionLocalProvider(LocalImageBitmapLoader provides StorePreviewArt.fakeImageLoader()) {
+                Box(modifier = Modifier.fillMaxSize().background(CaptureBackdrop)) {
+                    CabinetScreen(controller = controller, actions = NoopFilesActions)
+                }
             }
         }
     }
@@ -355,8 +360,11 @@ class StoreScreenScreenshotTest {
     @Composable
     private fun W2Host(controller: FileCabinetController) {
         FilesTextDensity(controller) {
-            Box(modifier = Modifier.fillMaxSize().background(CaptureBackdrop)) {
-                PreviewWindowContent(controller = controller, actions = NoopFilesActions, onClose = { })
+            // W2 图片舞台同样注入确定性样图；PDF loader 在 PDF 条目实施时并入本 provider 链。
+            CompositionLocalProvider(LocalImageBitmapLoader provides StorePreviewArt.fakeImageLoader()) {
+                Box(modifier = Modifier.fillMaxSize().background(CaptureBackdrop)) {
+                    PreviewWindowContent(controller = controller, actions = NoopFilesActions, onClose = { })
+                }
             }
         }
     }
