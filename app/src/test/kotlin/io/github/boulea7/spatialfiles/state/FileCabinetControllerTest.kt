@@ -306,4 +306,31 @@ class FileCabinetControllerTest {
         c.closePreview()
         assertNull(c.preview)
     }
+
+    @Test
+    fun pdfPageCountComesFromRendererAndClamps() {
+        val c = controller()
+        c.selectSource(CabinetFixtures.localSourceId())
+        val pdf = c.entries.first { it.name == "空间文件柜-功能清单.pdf" }
+        c.openPreview(pdf)
+        // 旧的文件名硬编码（含「30」→30，否则 12）已删除：打开时页数为 1，等待渲染器回填。
+        assertEquals(1, c.pdfPageCount)
+
+        c.applyPdfPageCount(12)
+        assertEquals(12, c.pdfPageCount)
+        c.pdfNextPage()
+        assertEquals(2, c.pdfPage)
+        repeat(10) { c.pdfNextPage() }
+        assertEquals(12, c.pdfPage)
+        // 到达末页后再翻保持 12。
+        c.pdfNextPage()
+        assertEquals(12, c.pdfPage)
+        c.pdfPrevPage()
+        assertEquals(11, c.pdfPage)
+
+        // 真实页数回填变小（如只有 3 页）时，当前页被钳到合法区间。
+        c.applyPdfPageCount(3)
+        assertEquals(3, c.pdfPageCount)
+        assertEquals(3, c.pdfPage)
+    }
 }

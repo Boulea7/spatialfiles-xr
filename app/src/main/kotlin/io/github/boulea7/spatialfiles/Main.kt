@@ -32,8 +32,10 @@ import io.github.boulea7.spatialfiles.state.FilesActions
 import io.github.boulea7.spatialfiles.ui.CabinetScreen
 import io.github.boulea7.spatialfiles.ui.FilesTextDensity
 import io.github.boulea7.spatialfiles.ui.LocalImageBitmapLoader
+import io.github.boulea7.spatialfiles.ui.LocalPdfPageLoader
 import io.github.boulea7.spatialfiles.ui.PreviewWindowContent
 import io.github.boulea7.spatialfiles.platform.preview.AndroidImageBitmapLoader
+import io.github.boulea7.spatialfiles.platform.preview.AndroidPdfPageLoader
 import androidx.compose.ui.unit.dp
 
 /** 独立第二窗口固定 id（SPEC §4.1-2：W2 幂等路由，禁止每次点击 new 容器）。 */
@@ -122,9 +124,13 @@ private fun PreviewWindowHost() {
     val actions = remember(controller, haptic, audio, navigator, context) {
         ProductionFilesActions(controller, haptic, audio, navigator, context)
     }
-    // W2 大图舞台共用同一真实位图加载端口。
+    // W2 大图舞台共用真实位图加载端口；PDF 舞台共用 PdfRenderer 逐页加载端口。
     val imageLoader = remember(context) { AndroidImageBitmapLoader(context.applicationContext) }
-    CompositionLocalProvider(LocalImageBitmapLoader provides imageLoader) {
+    val pdfLoader = remember(context) { AndroidPdfPageLoader(context.applicationContext) }
+    CompositionLocalProvider(
+        LocalImageBitmapLoader provides imageLoader,
+        LocalPdfPageLoader provides pdfLoader,
+    ) {
         PreviewWindowContent(
             controller = controller,
             actions = actions,

@@ -31,11 +31,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.focus.FocusRequester
@@ -64,15 +67,24 @@ import io.github.boulea7.spatialfiles.core.model.TransferState
 import io.github.boulea7.spatialfiles.core.model.TransferTask
 import io.github.boulea7.spatialfiles.core.path.PathUtils
 import io.github.boulea7.spatialfiles.core.preview.ImageSampling
+import io.github.boulea7.spatialfiles.core.preview.PdfPageLogic
 import io.github.boulea7.spatialfiles.core.preview.PreviewKind
 import io.github.boulea7.spatialfiles.core.stats.ByteFormat
 import io.github.boulea7.spatialfiles.core.zip.ZipTreeNode
 import io.github.boulea7.spatialfiles.icons.FilesIcons
+import io.github.boulea7.spatialfiles.platform.preview.PdfPageLoader
 import io.github.boulea7.spatialfiles.state.FileCabinetController
 import io.github.boulea7.spatialfiles.state.FilesActions
 import io.github.boulea7.spatialfiles.state.SourceTitles
 import io.github.boulea7.spatialfiles.tokens.SpatialTokens
 import io.github.boulea7.spatialfiles.tokens.spatialGlassSurface
+
+/**
+ * PDF 逐页渲染端口（与 [io.github.boulea7.spatialfiles.ui.LocalImageBitmapLoader] 对称）：
+ * 生产由 Main 的 PreviewWindowHost 注入 `AndroidPdfPageLoader`（PdfRenderer），
+ * 截图测试注入 `StorePreviewPdfArt` 的确定性 A4 fake；未提供时 PdfStage 停留骨架。
+ */
+internal val LocalPdfPageLoader = staticCompositionLocalOf<PdfPageLoader?> { null }
 
 /**
  * W2 独立第二窗口（固定 id `spatialfiles_preview`）的完整内容树：
@@ -199,7 +211,7 @@ private fun PreviewStage(
 ) {
     when (session.kind) {
         PreviewKind.IMAGE -> ImageStage(controller, session, modifier)
-        PreviewKind.PDF -> PdfStage(controller, modifier)
+        PreviewKind.PDF -> PdfStage(controller, actions, session.entry, modifier)
         PreviewKind.ZIP -> ZipStage(controller, actions, modifier)
         PreviewKind.TEXT -> TextStage(session.entry, modifier)
         PreviewKind.VIDEO, PreviewKind.AUDIO, PreviewKind.EXTERNAL -> ExternalStage(controller, session.entry, actions, modifier)
@@ -368,17 +380,50 @@ private fun imageMetaLine(entry: FileEntry): String {
 }
 
 @Composable
-private fun PdfStage(controller: FileCabinetController, modifier: Modifier = Modifier) {
+private fun PdfStage(
+    controller: FileCabinetController,
+    actions: FilesActions,
+    entry: FileEntry,
+    modifier: Modifier = Modifier,
+) {
+    val copy = controller.copy
+    val loader = LocalPdfPageLoader.current
+    var pageBitmap by remember(entry.id, controller.pdfPage) { mutableStateOf<ImageBitmap?>(null) }
+    var failed by remember(entry.id) { mutableStateOf(false) }
+
+    // 真实页数由 PdfRenderer 回填控制器（删除按文件名硬编码 12/30 的旧逻辑）。
+    LaunchedEffect(entry.id, loader) {
+        val current = loader ?: return@LaunchedEffect
+        val count = current.pageCount(entry)
+        if (count != null) controller.applyPdfPageCount(count) else failed = true
+    }
+    // 首次打开 / 翻页渲染当前页；截图 fake 同步返回高保真 A4 样页。
+    LaunchedEffect(entry.id, controller.pdfPage, loader) {
+        val current = loader ?: return@LaunchedEffect
+        val bitmap = current.renderPage(entry, controller.pdfPage, PdfPageLogic.RENDER_TARGET_WIDTH_PX)
+        pageBitmap = bitmap
+        failed = bitmap == null
+    }
+    // 旧页位图在页码切换 / 离开舞台时回收；当前正在显示的位图不在本次回收范围内。
+    DisposableEffect(pageBitmap) {
+        val current = pageBitmap
+        onDispose {
+            current?.let { runCatching { it.asAndroidBitmap().recycle() } }
+        }
+    }
+
     // 页码 / 翻页 / 缩放统一由 PreviewToolbar 提供（避免舞台内与工具栏重复控件）。
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    // 舞台高度由外层 weight 固定：页位图以 ContentScale.Fit 完整适配卡片可视区，
+    // 保证 A4 整页（蓝标题栏 / 中文段落 / 表格 / 页码）在 W2 帧内完整可见、
+    // 不被滚动视口折叠裁切；真机放大后的滚动 / 平移阅读由 Day9 真机矩阵验收。
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
+                .fillMaxHeight()
                 .graphicsLayer(scaleX = controller.pdfZoom, scaleY = controller.pdfZoom)
                 .clip(RoundedCornerShape(SpatialTokens.RadiusPanel))
                 .background(SpatialTokens.GlassWindowStrong)
@@ -390,23 +435,55 @@ private fun PdfStage(controller: FileCabinetController, modifier: Modifier = Mod
                 .padding(SpatialTokens.SectionGap),
             verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space3),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.55f)
-                    .height(18.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(SpatialTokens.TextPrimary.copy(alpha = 0.78f)),
-            )
-            repeat(9) { index ->
-                Box(
+            val bitmap = pageBitmap
+            when {
+                bitmap != null -> Image(
+                    bitmap = bitmap,
+                    contentDescription = FilesI18nFormat(
+                        copy.previewPagePattern,
+                        controller.pdfPage,
+                        controller.pdfPageCount,
+                    ),
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .fillMaxWidth(if (index % 4 == 3) 0.62f else 1f)
-                        .height(12.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(SpatialTokens.HairlineStrong),
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(8.dp)),
                 )
+                failed -> FilesStateView(
+                    icon = PicoIcons.Outlined.Article,
+                    title = copy.previewPdfErrorTitle,
+                    body = copy.previewPdfErrorBody,
+                    modifier = Modifier.fillMaxWidth(),
+                    primaryLabel = copy.previewOpenExternal,
+                    onPrimary = {
+                        actions.commit()
+                        actions.openExternal(entry)
+                    },
+                )
+                else -> PdfPageSkeleton()
             }
         }
+    }
+}
+
+/** PDF 首帧 / 翻页加载中的骨架：原 1 条深色标题条 + 9 条灰线 mock 原样保留。 */
+@Composable
+private fun PdfPageSkeleton() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth(0.55f)
+            .height(18.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(SpatialTokens.TextPrimary.copy(alpha = 0.78f)),
+    )
+    repeat(9) { index ->
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(if (index % 4 == 3) 0.62f else 1f)
+                .height(12.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(SpatialTokens.HairlineStrong),
+        )
     }
 }
 

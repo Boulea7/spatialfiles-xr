@@ -27,6 +27,7 @@ import io.github.boulea7.spatialfiles.core.model.TransferTask
 import io.github.boulea7.spatialfiles.core.path.FileNameValidation
 import io.github.boulea7.spatialfiles.core.path.PathUtils
 import io.github.boulea7.spatialfiles.core.persistence.PersistedSource
+import io.github.boulea7.spatialfiles.core.preview.PdfPageLogic
 import io.github.boulea7.spatialfiles.core.preview.PreviewKind
 import io.github.boulea7.spatialfiles.core.preview.TypeRouter
 import io.github.boulea7.spatialfiles.core.smb.FieldIssue
@@ -934,7 +935,9 @@ class FileCabinetController {
         private set
     var pdfPage by mutableIntStateOf(1)
         private set
-    var pdfPageCount by mutableIntStateOf(12)
+    // 初始 1 页：真实页数由 PdfStage 的 PdfPageLoader.pageCount 经 applyPdfPageCount 回填
+    // （SPEC §5.4）；不再按文件名是否含「30」硬编码 12/30。
+    var pdfPageCount by mutableIntStateOf(1)
         private set
     var pdfZoom by mutableFloatStateOf(1f)
         private set
@@ -964,7 +967,7 @@ class FileCabinetController {
         imagePanY = 0f
         pdfZoom = 1f
         pdfPage = 1
-        pdfPageCount = if (entry.name.contains("30")) 30 else 12
+        pdfPageCount = 1
         previewError = null
         previewInfoOpen = false
         val builtZip = if (kind == PreviewKind.ZIP) {
@@ -1049,6 +1052,16 @@ class FileCabinetController {
 
     fun pdfNextPage() {
         if (pdfPage < pdfPageCount) pdfPage++
+    }
+
+    /**
+     * PDF 渲染器回填真实页数（SPEC §5.4）：打开预览时页数先为 1，
+     * PdfStage 调 PdfPageLoader.pageCount 成功后回本方法；回填后把当前页
+     * 钳到合法区间（例如用户已翻到第 2 页而真实文档只有 1 页）。
+     */
+    fun applyPdfPageCount(count: Int) {
+        pdfPageCount = count.coerceAtLeast(1)
+        pdfPage = PdfPageLogic.clampPage(pdfPage, pdfPageCount)
     }
 
     fun zoomPdfBy(factor: Float) {

@@ -23,6 +23,7 @@ import io.github.boulea7.spatialfiles.ui.CabinetScreen
 import io.github.boulea7.spatialfiles.ui.FilesTextDensity
 import io.github.boulea7.spatialfiles.ui.FormCard
 import io.github.boulea7.spatialfiles.ui.LocalImageBitmapLoader
+import io.github.boulea7.spatialfiles.ui.LocalPdfPageLoader
 import io.github.boulea7.spatialfiles.ui.PreviewWindowContent
 import io.github.boulea7.spatialfiles.ui.SavedServersCard
 import io.github.boulea7.spatialfiles.ui.SettingsScreen
@@ -65,7 +66,8 @@ import java.io.FileInputStream
  * W2 independent preview/transfer window (920x780dp -> 1840x1560px):
  *   real-preview-image-zh.png      image stage (natural meta, transform on image layer) + transfers
  *   real-preview-image-opaque-zh.png  image stage with opaque glass surfaces
- *   real-preview-pdf-zh.png         PDF page mock + page controls + transfers
+ *   real-preview-pdf-zh.png         真实 PdfRenderer 风格 A4 第 1 页（JVM 确定性夹具）+ 页码/缩放控件 + transfers
+ *   real-preview-pdf-page2-zh.png   A4 第 2 页（续页内容，页码 2/12）+ 页码/缩放控件 + transfers
  *   real-preview-zip-zh.png        real ZipTreeBuilder hierarchy + entry actions + transfers
  *   real-preview-zip-tree-zh.png   detail-3 focus: full expanded ZIP tree only, taller
  *                                  920x1040dp -> 1840x2080px, transfer card hidden
@@ -271,6 +273,18 @@ class StoreScreenScreenshotTest {
 
     @Test
     @Config(qualifiers = StoreScreenFixtures.W2_QUALIFIERS, application = Application::class)
+    fun realPreviewPdfPageTwoChinese() {
+        // 控制器初始页数为 1（硬编码 12/30 已删除）：先由测试回填 12 再翻到第 2 页，
+        // 否则 pdfNextPage 在 pdfPageCount=1 的守卫下不动；组合后 fake 的 pageCount
+        // effect 会再次回填 12 并渲染第 2 页样图。
+        val controller = StoreScreenFixtures.preview(StoreScreenFixtures.PreviewKindSample.PDF)
+        controller.applyPdfPageCount(12)
+        controller.pdfNextPage()
+        captureW2("real-preview-pdf-page2-zh.png", controller)
+    }
+
+    @Test
+    @Config(qualifiers = StoreScreenFixtures.W2_QUALIFIERS, application = Application::class)
     fun realPreviewZipChinese() {
         captureW2("real-preview-zip-zh.png", StoreScreenFixtures.preview(StoreScreenFixtures.PreviewKindSample.ZIP))
     }
@@ -360,8 +374,11 @@ class StoreScreenScreenshotTest {
     @Composable
     private fun W2Host(controller: FileCabinetController) {
         FilesTextDensity(controller) {
-            // W2 图片舞台同样注入确定性样图；PDF loader 在 PDF 条目实施时并入本 provider 链。
-            CompositionLocalProvider(LocalImageBitmapLoader provides StorePreviewArt.fakeImageLoader()) {
+            // W2 图片舞台注入确定性样图；PDF 舞台注入高保真 A4 样页 fake。
+            CompositionLocalProvider(
+                LocalImageBitmapLoader provides StorePreviewArt.fakeImageLoader(),
+                LocalPdfPageLoader provides StorePreviewPdfArt.fakePdfPageLoader(),
+            ) {
                 Box(modifier = Modifier.fillMaxSize().background(CaptureBackdrop)) {
                     PreviewWindowContent(controller = controller, actions = NoopFilesActions, onClose = { })
                 }

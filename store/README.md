@@ -122,7 +122,7 @@ uv run --with pillow python3 tools/make_poster.py
 python3 -I tools/vibelab_check.py .
 ```
 
-The 24 rendered screens (xhdpi density 2.0; W1 qualifiers
+The 25 rendered screens (xhdpi density 2.0; W1 qualifiers
 `w1120dp-h680dp-xhdpi` → 2240×1360 px, W2 `w920dp-h780dp-xhdpi` →
 1840×1560 px; the detail-3 ZIP-tree focus uses the taller
 `w920dp-h1040dp-xhdpi` → 1840×2080 px):
@@ -144,7 +144,8 @@ The 24 rendered screens (xhdpi density 2.0; W1 qualifiers
 | `real-smb-advice-zh.png` | 2240×1360 | TCP timeout advice card; raw error code collapsed behind diagnostics |
 | `real-smb-saved-zh.png` | 2240×1360 | Saved server list with connect/edit/delete |
 | `real-preview-image-zh.png` / `real-preview-image-opaque-zh.png` | 1840×1560 | Image stage (natural `size · format · WxH` meta) + transfers |
-| `real-preview-pdf-zh.png` | 1840×1560 | PDF page mock + page controls + transfers |
+| `real-preview-pdf-zh.png` | 1840×1560 | 真实 PdfRenderer 风格 A4 第 1 页（JVM 确定性夹具：蓝标题栏 + 中文段落 + 表格 + 页码）+ 页码/缩放控件 + transfers |
+| `real-preview-pdf-page2-zh.png` | 1840×1560 | PDF 第 2 页（续页标题 / 段落 / 表格内容不同，页码 2/12）+ 页码/缩放控件 + transfers |
 | `real-preview-zip-zh.png` | 1840×1560 | ZipTreeBuilder hierarchy with row actions + transfers |
 | `real-preview-zip-tree-zh.png` | 1840×2080 | detail-3 focus: the full default-expanded ZIP tree (all 12 entries across three levels) in a taller W2 with the transfer card hidden and the info button in the header row |
 | `real-transfers-zh.png` | 1840×1560 | Five-state transfer list focus card |
