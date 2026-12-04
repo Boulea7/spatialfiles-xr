@@ -122,7 +122,7 @@ uv run --with pillow python3 tools/make_poster.py
 python3 -I tools/vibelab_check.py .
 ```
 
-The 29 rendered screens (xhdpi density 2.0; W1 qualifiers
+The 30 rendered screens (xhdpi density 2.0; W1 qualifiers
 `w1120dp-h680dp-xhdpi` → 2240×1360 px, W2 `w920dp-h780dp-xhdpi` →
 1840×1560 px; the detail-3 ZIP-tree focus uses the taller
 `w920dp-h1040dp-xhdpi` → 1840×2080 px; the GazeDrop inbox and the browse
@@ -146,6 +146,7 @@ CTAs (retry + rechoose folder) are fully in frame):
 | `real-delete-confirm-zh.png` | 2240×1360 | Destructive delete confirm modal over the cabinet; the Cancel button holds the initial focus requester (default focus on the safe action); disabled icon buttons use the native PICO enabled=false styling |
 | `real-settings-zh.png` / `real-settings-en.png` | 2240×1360 | Settings scrolled to haptics/sound/About/Privacy |
 | `real-settings-display-zh.png` | 2240×1360 | Display & accessibility section (opaque / font size / reduce motion) |
+| `real-settings-display-reduced-zh.png` | 2240×1360 | Same display section with the 减弱动效 / Reduce motion switch toggled ON (Item 2 wiring evidence; the default-off frames are byte-identical) |
 | `real-settings-opaque-zh.png` | 2240×1360 | Settings top with opaque surfaces |
 | `real-smb-form-zh.png` / `real-smb-form-opaque-zh.png` | 2240×1360 | SMB form card focus: every field incl. password + test/save CTAs |
 | `real-smb-fullwidth-zh.png` | 2240×1360 | Full-width period inline validation + replace action |

@@ -68,6 +68,8 @@ import java.io.FileInputStream
  *   real-settings-zh.png / -en.png settings scrolled to feedback + about sections
  *   real-settings-display-zh.png settings scrolled to the display/a11y section
  *                                (reduce transparency / font size / reduce motion)
+ *   real-settings-display-reduced-zh.png  same display section with the reduce-motion
+ *                                switch ON (Item 2 wiring evidence; default frames stay off)
  *   real-settings-opaque-zh.png    settings with reduce-transparency solid surfaces
  *   real-smb-form-zh.png           SMB form card focus: every field incl. password + CTA row
  *   real-smb-form-opaque-zh.png    SMB form with opaque surfaces
@@ -247,6 +249,18 @@ class StoreScreenScreenshotTest {
             "real-settings-opaque-zh.png",
             StoreScreenFixtures.settings(opaque = true),
             scrollPx = 0,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
+    fun realSettingsDisplayReducedChinese() {
+        // Item 2：显示与无障碍段，且「减弱动效」开关为打开态——证明开关已接入可达
+        // 界面并持久化到控制器（动效归零逻辑见 MotionPrefsTest / LocalReduceMotion）。
+        captureSettings(
+            "real-settings-display-reduced-zh.png",
+            StoreScreenFixtures.settings(reduceMotion = true),
+            scrollPx = SETTINGS_DISPLAY_SCROLL_PX,
         )
     }
 

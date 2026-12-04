@@ -61,6 +61,7 @@ import com.pico.spatial.ui.design.icons.filled.*
 import com.pico.spatial.ui.foundation.hover.spatialHoverEffect
 import io.github.boulea7.spatialfiles.core.model.AppLocale
 import io.github.boulea7.spatialfiles.core.model.FileEntry
+import io.github.boulea7.spatialfiles.core.a11y.motionDurationMs
 import io.github.boulea7.spatialfiles.core.preview.ImageSampling
 import io.github.boulea7.spatialfiles.core.preview.PreviewKind
 import io.github.boulea7.spatialfiles.core.preview.TypeRouter
@@ -84,6 +85,14 @@ import java.util.Locale
  * 测试宿主未提供时默认 false（玻璃分支）。
  */
 val LocalOpaqueSurfaces = staticCompositionLocalOf { false }
+
+/**
+ * 「减弱动效」开关的全局传递（SPEC §9：开启后过渡时长归零、状态变化保留）：
+ * 所有仓库自管的 tween / 颜色过渡经 [motionDurationMs] 读取本 Local；
+ * 测试宿主未提供时默认 false（正常动效）。生产由 [FilesTextDensity] 注入
+ * `controller.reduceMotion`，设置页开关接线不变。
+ */
+val LocalReduceMotion = staticCompositionLocalOf { false }
 
 /**
  * 真实位图加载端口（W1 网格/列表缩略图与 W2 大图舞台共用）：生产由 Main 两个根
@@ -120,6 +129,7 @@ fun FilesTextDensity(controller: FileCabinetController, content: @Composable () 
             fontScale = controller.fontScaleFactor,
         ),
         LocalOpaqueSurfaces provides controller.opaqueSurfaces,
+        LocalReduceMotion provides controller.reduceMotion,
         LocalFilesCopy provides controller.copy,
     ) {
         content()
@@ -237,14 +247,17 @@ fun FilesOverflowButton(
     val hovered by interactionSource.collectIsHoveredAsState()
     val focused by interactionSource.collectIsFocusedAsState()
     val highlighted = hovered || focused
+    // Item 2：减弱动效开启时 hover / focus 颜色过渡时长归零（直接落到目标色）。
+    val reduceMotion = LocalReduceMotion.current
+    val hoverTweenMs = motionDurationMs(SpatialTokens.DurFastMs, reduceMotion)
     val visualBg by animateColorAsState(
         targetValue = if (highlighted) SpatialTokens.GlassSurface else Color.Transparent,
-        animationSpec = tween(durationMillis = SpatialTokens.DurFastMs),
+        animationSpec = tween(durationMillis = hoverTweenMs),
         label = "overflowButtonBg",
     )
     val iconTint by animateColorAsState(
         targetValue = if (highlighted) SpatialTokens.TextPrimary else SpatialTokens.TextMuted,
-        animationSpec = tween(durationMillis = SpatialTokens.DurFastMs),
+        animationSpec = tween(durationMillis = hoverTweenMs),
         label = "overflowButtonTint",
     )
     Box(

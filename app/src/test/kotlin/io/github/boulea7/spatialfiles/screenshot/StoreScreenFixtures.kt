@@ -186,10 +186,17 @@ object StoreScreenFixtures {
             showSmbAdvicePreview(error)
         }
 
-    fun settings(locale: Locale = Locale.ZH_CN, opaque: Boolean = false): FileCabinetController =
+    fun settings(
+        locale: Locale = Locale.ZH_CN,
+        opaque: Boolean = false,
+        reduceMotion: Boolean = false,
+    ): FileCabinetController =
         newController().apply {
             if (locale == Locale.EN) setLocale(AppLocale.EN)
             if (opaque) setReduceTransparency(true)
+            // Item 2：减弱动效开关打开（设置页显示为选中态；动效时长映射由
+            // MotionPrefsTest 与 FilesOverflowButton 消费 LocalReduceMotion 覆盖）。
+            if (reduceMotion) setReduceMotion(true)
             showSettings()
         }
 

@@ -58,6 +58,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /** W1 内 Compose 路由（SPEC §6：SMB 表单 / 设置都是 W1 内路由，不开第三窗口）。 */
@@ -869,7 +870,9 @@ class FileCabinetController(
         cancelSmbTestJob()
         // 显式取消全部在途复制 / 移动 Job（协作中断复制流）；ioScope.cancel 也会
         // 取消其子协程，这里先按任务引用取消并让 invokeOnCompletion 清理映射。
-        transferJobs.values.forEach { it.cancel() }
+        // 先快照：Job 完成回调在 IO 线程并发 remove 映射条目，直接遍历会 CME
+        // （SoakSimulationTest shutdown 竞态；transferJobs 本身也是 ConcurrentHashMap）。
+        transferJobs.values.toList().forEach { it.cancel() }
         controllerScope.cancel()
         ioScope.cancel()
     }
@@ -1300,7 +1303,7 @@ class FileCabinetController(
      * ensureActive 协作中断 64KB 复制循环；Job 结束时按身份移除。internal 供
      * TransferCancellationTest 断言协程终止。
      */
-    internal val transferJobs = mutableMapOf<String, Job>()
+    internal val transferJobs: MutableMap<String, Job> = ConcurrentHashMap()
 
     /** 任务 id → 复制 / 移动操作快照；仅 confirmCopyMove 产生的真实任务有 op。 */
     private val copyOps = mutableMapOf<String, CopyMoveOp>()
