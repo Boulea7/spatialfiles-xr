@@ -131,9 +131,17 @@ class StoreScreenScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
+    @Config(qualifiers = StoreScreenFixtures.GAZEDROP_FOCUS_QUALIFIERS, application = Application::class)
     fun realFirstRunChinese() {
-        captureMain("real-first-run-zh.png", StoreScreenFixtures.firstRun())
+        // 中文成稿比英文多一行：标准 680dp 视口会把末行 GazeDrop 提示切成半行，
+        // 改用 760dp 加高窗口（2240x1520）完整入镜。
+        captureStorePng(
+            fileName = "real-first-run-zh.png",
+            expectedWidthPx = StoreScreenFixtures.GAZEDROP_FOCUS_WIDTH_PX,
+            expectedHeightPx = StoreScreenFixtures.GAZEDROP_FOCUS_HEIGHT_PX,
+        ) {
+            MainHost(StoreScreenFixtures.firstRun())
+        }
     }
 
     @Test
@@ -160,11 +168,17 @@ class StoreScreenScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
+    @Config(qualifiers = StoreScreenFixtures.GAZEDROP_FOCUS_QUALIFIERS, application = Application::class)
     fun realFirstRunProdChinese() {
         // 生产 hydrate(emptyList())：无源死路，SourceRail 仅标题 + SMB v1.1 弱提示
         // （Item 4 起重复的栏底设置行已删除，设置唯一入口是顶栏齿轮），右区是引导。
-        captureMain("real-first-run-prod-zh.png", StoreScreenFixtures.firstRunProd())
+        captureStorePng(
+            fileName = "real-first-run-prod-zh.png",
+            expectedWidthPx = StoreScreenFixtures.GAZEDROP_FOCUS_WIDTH_PX,
+            expectedHeightPx = StoreScreenFixtures.GAZEDROP_FOCUS_HEIGHT_PX,
+        ) {
+            MainHost(StoreScreenFixtures.firstRunProd())
+        }
     }
 
     @Test

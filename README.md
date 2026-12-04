@@ -16,7 +16,7 @@ v1.0 交付**完整无网络本地文件主链路**：
 
 JVM 测试与商店截图使用确定性夹具宇宙（`CabinetFixtures` / `FixtureFileSystem` / `FixtureFileSource`）；生产由 `SpatialApplication` 注入真实 `RealFileSourceFactory` 后整体替换为 SAF 来源。控制器不依赖 Android Context，两套来源经同一 `FileSource` 端口与同一状态机。
 
-## 屏幕清单（22 张真实 Compose 渲染图见 `store/screens/real-*.png`）
+## 屏幕清单（30 张真实 Compose 渲染图见 `store/screens/real-*.png`）
 
 截图由 `:app:recordStoreScreens` 在 JVM（Robolectric NATIVE graphics + Roborazzi 1.49）渲染生产 Compose 内容并断言 PNG 尺寸/IHDR。
 
@@ -25,7 +25,7 @@ JVM 测试与商店截图使用确定性夹具宇宙（`CabinetFixtures` / `Fixt
 - `real-cabinet-zh.png` / `real-cabinet-en.png`：品牌栏与双语 tagline、语言切换、设置入口；来源导航（下载/Downloads、GazeDrop 收件箱/GazeDrop Inbox、U 盘/USB Drive）含状态点与文件计数；面包屑根名随 locale；搜索、名称/修改时间/大小排序、网格/列表、刷新、新建文件夹；文件网格与类型磁贴。
 - `real-cabinet-list-zh.png`：列表视图（类型磁贴 + 名称 + 类型/大小/时间元信息 + 更多菜单）。
 - `real-cabinet-opaque-large-zh.png`：「降低透明度」实白分支 + 特大字号。
-- `real-first-run-zh.png`：首启 SAF 授权引导（选择文件夹 / 打开 GazeDrop 两条出路，说明只访问授权文件夹、不申请所有文件访问、可撤销）。
+- `real-first-run-zh.png`：首启 SAF 授权引导（一个「选择文件夹」主按钮，加三步说明与隐私提示：只访问授权文件夹、不申请所有文件访问、可撤销；GazeDrop 收件箱在授予「下载」目录后才作为来源出现）。
 - `real-empty-zh.png` / `real-error-zh.png`：空文件夹与加载错误态。
 - `real-info-dialog-zh.png`：文件信息对话框（名称、本地化类型「PDF 文档 · 大小 · 时间」、大小、修改时间、本地化来源「本地 SAF 文件夹」、关闭/完成文案）。
 - `real-settings-zh.png` / `real-settings-en.png`：滚动到触觉/音效/关于/隐私说明下半区；`real-settings-display-zh.png`：显示与无障碍整段（降低透明度、字号三档、减弱动效）；`real-settings-opaque-zh.png`：实底表面回归。
@@ -83,7 +83,7 @@ ANDROID_HOME=$HOME/Library/Android/sdk \
 ./gradlew --offline assembleDebug testDebugUnitTest
 ```
 
-当前结果：**185 个 Gradle JVM/Robolectric 测试全部通过**（core 规则与存储、`FileCabinetControllerTest` 17 项状态机、`SoakSimulationTest` 4 项：45 模拟分钟固定种子浸泡 / 持久化往返 / 复制 id 唯一与作用域释放 / 并发 ≤2 闸门、`TransferQueueTest` 11 项状态机与 100 条终态历史淘汰边界、`SourceTitlesTest` 6 项双语映射、`SourceStoreTest` 4 项持久化、`SafSourceWiringTest` 8 项 SAF 接线/SMB 取消生命周期、`FilesI18nCompletenessTest`、`StoreScreenScreenshotTest` 25 项 Robolectric NATIVE 图形 + Roborazzi 截图并断言 PNG 存在、>30KB 与 IHDR 精确尺寸）。竞赛要求的 30 分钟真机 crash-free 浸泡协议、风险→代码审计表与浸泡模拟覆盖说明见 [`docs/SOAK_CHECKLIST.md`](docs/SOAK_CHECKLIST.md)。Python 工具链另有 **106 个 unittest 全部通过**（海报对比度/断行/构图/品牌回归、图标管线、vibelab 校验器）。
+当前结果：**222 个 Gradle JVM/Robolectric 测试全部通过**（core 规则与存储、`FileCabinetControllerTest` 22 项状态机、`SoakSimulationTest` 4 项：45 模拟分钟固定种子浸泡 / 持久化往返 / 复制 id 唯一与作用域释放 / 并发 ≤2 闸门、`TransferQueueTest` 11 项状态机与 100 条终态历史淘汰边界、`SourceTitlesTest` 7 项双语映射、`SourceStoreTest` 4 项持久化、`SafSourceWiringTest` 8 项 SAF 接线/SMB 取消生命周期、`W1ShortcutResolverTest` 10 项键盘兜底、`W1DragHitTestTest` 5 项拖拽命中、`TransferCancellationTest` 2 项传输协作取消与重试、`BrowseLoadingTest` 3 项 SAF 浏览代际取消、`MotionPrefsTest` 3 项减弱动效、`CabinetFileClickTest` 2 项、`FilesI18nCompletenessTest`、`StoreScreenScreenshotTest` 30 项 Robolectric NATIVE 图形 + Roborazzi 截图并断言 PNG 存在、>30KB 与 IHDR 精确尺寸）。竞赛要求的 30 分钟真机 crash-free 浸泡协议、风险→代码审计表与浸泡模拟覆盖说明见 [`docs/SOAK_CHECKLIST.md`](docs/SOAK_CHECKLIST.md)。Python 工具链另有 **106 个 unittest 全部通过**（海报对比度/断行/构图/品牌回归、图标管线、vibelab 校验器）。
 
 重新渲染商店截图到 `store/screens/`：
 

@@ -135,10 +135,10 @@ CTAs (retry + rechoose folder) are fully in frame):
 | `real-cabinet-zh.png` / `real-cabinet-en.png` | 2240×1360 | W1 cabinet, Chinese default / English with localized source names (Downloads / GazeDrop Inbox / USB Drive) |
 | `real-cabinet-list-zh.png` | 2240×1360 | List view with type/size/time meta |
 | `real-cabinet-opaque-large-zh.png` | 2240×1360 | Reduce-transparency solid surfaces + Large font scale (1.15×) |
-| `real-first-run-zh.png` | 2240×1360 | First-run SAF authorization guide with the finalized bilingual copy (body, 3 steps, privacy line, GazeDrop hint) |
+| `real-first-run-zh.png` | 2240×1520 | First-run SAF authorization guide with the finalized bilingual copy (body, 3 steps, privacy line, GazeDrop hint) |
 | `real-first-run-en.png` | 2240×1360 | Same first-run guide in English with the full finalized copy |
 | `real-first-run-zh-xl.png` | 2240×2160 | First-run guide at Extra-large font scale (1.3×) in a taller 1120×1080dp focus window so the full finalized copy fits without a half-cut line |
-| `real-first-run-prod-zh.png` | 2240×1360 | Production `hydrateProductionSources(emptyList())`: empty source rail (title + non-clickable NAS/SMB v1.1 coming hint; the settings entry is the top-header gear, the duplicate rail row was removed) and the guide only — no GazeDrop dead-end source |
+| `real-first-run-prod-zh.png` | 2240×1520 | Production `hydrateProductionSources(emptyList())`: empty source rail (title + non-clickable NAS/SMB v1.1 coming hint; the settings entry is the top-header gear, the duplicate rail row was removed) and the guide only — no GazeDrop dead-end source |
 | `real-gazedrop-inbox-zh.png` | 2240×1520 | GazeDrop 收件箱 source selected in a taller 1120×760dp focus window: the five delivered files (image/PDF/ZIP/text) in a 4+1 grid with type/size meta; the second-row ZIP card (`ZIP 压缩包 · 22.9 MB`) meta and rounded corner are fully visible — feeds `detail-4.jpg` |
 | `real-empty-zh.png` | 2240×1360 | Empty folder state with the new-folder CTA |
 | `real-error-zh.png` | 2240×1520 | Browse load error in a taller 1120×760dp focus window: full localized reason, 重试 primary CTA and 重新选择文件夹 secondary CTA; count shows「—」and sort-direction / new-folder controls are disabled |
