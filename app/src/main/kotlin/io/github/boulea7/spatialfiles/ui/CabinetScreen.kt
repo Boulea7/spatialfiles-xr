@@ -123,20 +123,16 @@ private fun CabinetBrowse(controller: FileCabinetController, actions: FilesActio
                     FirstRunGuide(
                         controller = controller,
                         onChooseFolder = {
+                            // 重新发起选择前清掉上一次「已取消」行内提示。
+                            controller.clearGuideCancelled()
                             actions.commit()
                             val activity = context.findLaunchActivity()
                             if (activity != null) {
-                                // 来源授权专用入口：持久权限 + 文档名解析 + 按类型替换来源。
+                                // 来源授权专用入口：选择器定位 Download + 持久权限 + 文档名解析 + 按类型替换来源。
                                 activity.launchSourceTreePicker()
                             } else {
                                 controller.onSafTreeResult(null)
                             }
-                        },
-                        onOpenGazeDrop = {
-                            actions.select()
-                            controller.selectSource(controller.sources.first {
-                                it.config.id == io.github.boulea7.spatialfiles.core.model.SourceConfig.GazeDrop.id
-                            }.config.id)
                         },
                     )
                 } else {
@@ -225,6 +221,9 @@ private fun SourceRail(controller: FileCabinetController, actions: FilesActions)
             SourceRow(runtime, controller, actions)
         }
         Spacer(Modifier.height(SpatialTokens.Space2))
+        // v1.1 预告弱提示（不可点）：SMB 表单 / 状态机代码保留为 v1.1 基础，
+        // v1.0 界面没有 SMB 入口；只如实告知计划，不提供死路按钮。
+        SmbComingHintRow(copy.navSmbComing)
         // v1.0 按 docs/SPEC.md §4.2 回退闸门移除「添加 SMB 服务器」入口（SMB 顺延 v1.1）；
         // SMB 表单与状态机代码保留在 SmbScreen / Controller 中作为 v1.1 预研。
         RailActionRow(
@@ -234,6 +233,31 @@ private fun SourceRail(controller: FileCabinetController, actions: FilesActions)
                 actions.select()
                 controller.openRoute(CabinetRoute.SETTINGS)
             },
+        )
+    }
+}
+
+/** 来源栏底部的 SMB v1.1 计划弱提示：20dp 服务器线性图标 + MetaSize 弱化文案，不可点。 */
+@Composable
+private fun SmbComingHintRow(label: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SpatialTokens.Space4, vertical = SpatialTokens.Space2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
+    ) {
+        Icon(
+            FilesIcons.Server,
+            contentDescription = null,
+            tint = SpatialTokens.TextMuted,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = label,
+            fontSize = SpatialTokens.MetaSize,
+            fontWeight = SpatialTokens.RegularWeight,
+            color = SpatialTokens.TextMuted,
         )
     }
 }
@@ -373,7 +397,6 @@ private fun RailActionRow(icon: ImageVector, label: String, onClick: () -> Unit)
 private fun FirstRunGuide(
     controller: FileCabinetController,
     onChooseFolder: () -> Unit,
-    onOpenGazeDrop: () -> Unit,
 ) {
     val copy = controller.copy
     Column(
@@ -402,6 +425,14 @@ private fun FirstRunGuide(
             fontWeight = SpatialTokens.RegularWeight,
             color = SpatialTokens.TextSecondary,
         )
+        Spacer(Modifier.height(SpatialTokens.Space3))
+        // 三步操作指引：把「选哪里、点什么」写在首帧，消除首启死路（onboarding Q1/Q2）。
+        Text(
+            copy.guideSteps,
+            fontSize = SpatialTokens.BodySmSize,
+            fontWeight = SpatialTokens.BodyWeight,
+            color = SpatialTokens.TextPrimary,
+        )
         Spacer(Modifier.height(SpatialTokens.SectionGap))
         FilesButton(
             text = copy.guideChooseFolder,
@@ -410,14 +441,23 @@ private fun FirstRunGuide(
             leadingIcon = PicoIcons.Outlined.Folder,
             modifier = Modifier.widthIn(min = 280.dp),
         )
-        Spacer(Modifier.height(SpatialTokens.GapMin))
-        FilesButton(
-            text = copy.guideOpenGazeDrop,
-            onClick = onOpenGazeDrop,
-            tone = FilesTone.SECONDARY,
-            leadingIcon = FilesIcons.Inbox,
-            modifier = Modifier.widthIn(min = 280.dp),
+        Spacer(Modifier.height(SpatialTokens.Space3))
+        Text(
+            copy.guidePrivacyLine,
+            fontSize = SpatialTokens.MetaSize,
+            fontWeight = SpatialTokens.RegularWeight,
+            color = SpatialTokens.TextMuted,
         )
+        // 取消选择器后的行内恢复提示（WarnInk）：重新选择或走系统分享兜底。
+        if (controller.guideCancelled) {
+            Spacer(Modifier.height(SpatialTokens.Space2))
+            Text(
+                copy.guideCancelledInline,
+                fontSize = SpatialTokens.BodySmSize,
+                fontWeight = SpatialTokens.BodyWeight,
+                color = SpatialTokens.WarnInk,
+            )
+        }
         Spacer(Modifier.height(SpatialTokens.GapMin))
         Text(
             copy.guideHint,

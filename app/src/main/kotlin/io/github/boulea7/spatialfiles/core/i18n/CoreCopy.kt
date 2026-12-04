@@ -218,7 +218,7 @@ object CoreI18n {
         smbAuthStep3 = "For special characters in the password, switch to an English input method or a physical keyboard",
 
         smbShareTitle = "The specified share was not found",
-        smbShareStep1 = "Check the share name spelling and case, for example `share` or `Public`",
+        smbShareStep1 = "Check the share name spelling and case, for example “share” or “Public”",
         smbShareStep2 = "Confirm the share is enabled in the NAS admin UI and the name matches exactly",
         smbShareStep3 = "Alternatively connect first and pick the default share from the returned share list",
 

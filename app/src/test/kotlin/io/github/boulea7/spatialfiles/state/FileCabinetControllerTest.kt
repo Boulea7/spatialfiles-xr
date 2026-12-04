@@ -25,6 +25,48 @@ class FileCabinetControllerTest {
     private fun controller(): FileCabinetController = FileCabinetController()
 
     @Test
+    fun hydrateEmptyProductionSourcesHasNoGazeDropDeadEnd() {
+        // 首启死路修复：sources.json 为空（从未授权）时，不得追加 treeUri=null 的
+        // GazeDrop 来源——它访问必抛 SecurityException，会把首启用户带进错误死路。
+        val c = controller()
+        var factoryCalls = 0
+        c.attachRealSourceFactory { _, _ -> factoryCalls++; null }
+        c.hydrateProductionSources(emptyList())
+
+        assertTrue("no production sources should be hydrated on first launch", c.sources.isEmpty())
+        assertNull(c.activeSourceId)
+        assertFalse(c.guideCancelled)
+        assertEquals("factory must not create any adapter without a persisted grant", 0, factoryCalls)
+    }
+
+    @Test
+    fun safPickerCancellationSetsGuideCancelledAndClearResets() {
+        val c = controller()
+        assertFalse(c.guideCancelled)
+
+        // 用户在系统 SAF 选择器点取消（null / 空 URI）：引导显示行内恢复提示。
+        c.onSafTreeResult(null)
+        assertTrue(c.guideCancelled)
+        assertEquals(c.copy.statusSafCancelled, c.toast)
+
+        // 再次点「选择文件夹」发起前清除标记。
+        c.clearGuideCancelled()
+        assertFalse(c.guideCancelled)
+
+        // 空字符串同样视为取消。
+        c.onSafTreeResult("   ")
+        assertTrue(c.guideCancelled)
+
+        // 成功授权后标记自动清除（非空结果路径）。
+        c.attachRealSourceFactory { _, _ -> null }
+        c.onSafTreeResult(
+            "content://com.android.externalstorage.documents/tree/primary:Download",
+            "Download",
+        )
+        assertFalse(c.guideCancelled)
+    }
+
+    @Test
     fun defaultsToChineseAndTogglesEnglishInstantly() {
         val c = controller()
         assertEquals(AppLocale.ZH_CN, c.locale)

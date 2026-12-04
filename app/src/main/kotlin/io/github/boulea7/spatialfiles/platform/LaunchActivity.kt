@@ -4,12 +4,14 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import io.github.boulea7.spatialfiles.platform.saf.SafFileSource
+import io.github.boulea7.spatialfiles.platform.saf.SafPickerUris
 import io.github.boulea7.spatialfiles.state.FileCabinetController
 import com.pico.spatial.ui.platform.stub.SpatialLaunchActivity
 
@@ -81,9 +83,9 @@ class LaunchActivity : SpatialLaunchActivity() {
     /**
      * 拉起系统目录树选择器（可传初始 URI；null 由系统定位默认位置）。
      * [onResult] 在主线程一次性回调选中的 tree URI 或 null（取消 / 拉起失败）。
-     * 持久授权已在 launcher 回调中建立。
+     * 持久授权已在 launcher 回调中建立。回调放在末位以支持 Kotlin 尾随 lambda。
      */
-    fun launchOpenDocumentTree(onResult: (Uri?) -> Unit) {
+    fun launchOpenDocumentTree(initialUri: Uri? = null, onResult: (Uri?) -> Unit) {
         val launcher = treeLauncher
         if (launcher == null) {
             onResult(null)
@@ -91,7 +93,7 @@ class LaunchActivity : SpatialLaunchActivity() {
         }
         treeCallback = onResult
         try {
-            launcher.launch(null)
+            launcher.launch(initialUri)
         } catch (_: Throwable) {
             treeCallback = null
             onResult(null)
@@ -99,11 +101,16 @@ class LaunchActivity : SpatialLaunchActivity() {
     }
 
     /**
-     * 来源授权专用入口：选择器返回后解析 tree 根文档名（Download / 卷标），
-     * 连同 URI 交给控制器按类型替换来源（LocalTree / UsbVolume）。
+     * 来源授权专用入口：选择器直接定位到主存储「下载」树（[SafPickerUris]），
+     * 返回后解析 tree 根文档名（Download / 卷标），连同 URI 交给控制器按类型
+     * 替换来源（LocalTree / UsbVolume）。
      */
     fun launchSourceTreePicker() {
-        launchOpenDocumentTree { uri ->
+        val initialDownloadTree = DocumentsContract.buildTreeDocumentUri(
+            SafPickerUris.EXTERNAL_STORAGE_AUTHORITY,
+            SafPickerUris.PRIMARY_DOWNLOAD_DOCUMENT_ID,
+        )
+        launchOpenDocumentTree(initialUri = initialDownloadTree) { uri ->
             val title = uri?.let { SafFileSource.queryTreeDisplayName(this, it) }
             FileCabinetController.shared.onSafTreeResult(uri?.toString(), title)
         }

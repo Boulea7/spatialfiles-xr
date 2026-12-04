@@ -83,7 +83,7 @@
 2. 注视「选择文件夹」（hover 高亮）→ 捏合 → 拉起系统 SAF `ACTION_OPEN_DOCUMENT_TREE`；引导文案预先说明「选择『下载』或你存放文件的文件夹；SpatialFiles 只能访问你授权的文件夹」。
 3. 用户在系统选择器选「下载」（或 U 盘卷）→ 返回 W1：源导航该项变为「已授权」并显示容量/文件数，列表分页显示真实文件，面包屑为「下载」。
 4. 授权失效（持久授权被系统回收或提供方变化）：访问抛 `SecurityException` → 该源顶部出现「需要重新授权」状态条 +「重新选择文件夹」按钮；不崩溃、不影响其他源与 W2。
-5. 拒绝/取消选择器：W1 空态给出三条出路（重新选择、打开 GazeDrop 收件箱、添加 SMB），不弹权限恐吓框；本期不申请 `MANAGE_EXTERNAL_STORAGE`。
+5. 拒绝/取消选择器：首启引导在主按钮下方显示行内恢复提示（`guideCancelledInline`，WarnInk），只给两条出路——重新点「选择文件夹」（选择器以 `SafPickerUris.PRIMARY_DOWNLOAD_TREE_URI` 初始定位主存储「下载」树），或在授权前用系统分享把文件发给空间文件柜直接预览；不弹权限恐吓框；本期不申请 `MANAGE_EXTERNAL_STORAGE`。GazeDrop 收件箱不是首启独立出路：它是授权「下载」后由约定目录 `Download/GazeDrop` 自动追加的来源（`onSafTreeResult` 派生）；无 Download 授权时 `hydrateProductionSources(emptyList())` 不再挂 treeUri=null 的 GazeDrop 死路来源。NAS/SMB 连接顺延 v1.1，v1.0 来源栏只在设置行上方保留一条不可点的「NAS / SMB · 计划在 v1.1 支持」弱提示（`navSmbComing`），SMB 表单 / 校验 / 诊断代码保留为 v1.1 基础。
 
 **F2 浏览与文件操作**
 

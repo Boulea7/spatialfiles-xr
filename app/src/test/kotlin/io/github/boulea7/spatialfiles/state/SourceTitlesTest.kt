@@ -7,6 +7,7 @@ import io.github.boulea7.spatialfiles.core.model.SourceConfig
 import io.github.boulea7.spatialfiles.core.model.SourceKind
 import io.github.boulea7.spatialfiles.core.preview.PreviewKind
 import io.github.boulea7.spatialfiles.i18n.FilesI18n
+import io.github.boulea7.spatialfiles.platform.saf.SafPickerUris
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -37,6 +38,19 @@ class SourceTitlesTest {
         assertFalse(SourceTitles.isPrimaryDownloadTree(usb))
         assertFalse(SourceTitles.isPrimaryDownloadTree("content://com.android.externalstorage.documents/tree/primary%3AMovies"))
         assertFalse(SourceTitles.isPrimaryDownloadTree("not-a-tree-uri"))
+    }
+
+    @Test
+    fun safPickerDownloadUriConstantIsRecognizedAsPrimaryDownload() {
+        // LaunchActivity.launchSourceTreePicker 把系统选择器初始定位到该常量
+        // （与 DocumentsContract.buildTreeDocumentUri 同形）；SourceTitles 必须识别，
+        // 授权返回后控制器才会派生 GazeDrop 收件箱来源（首启死路修复）。
+        assertEquals(
+            "content://com.android.externalstorage.documents/tree/primary:Download",
+            SafPickerUris.PRIMARY_DOWNLOAD_TREE_URI,
+        )
+        assertTrue(SourceTitles.isPrimaryDownloadTree(SafPickerUris.PRIMARY_DOWNLOAD_TREE_URI))
+        assertEquals("primary", SourceTitles.volumeIdOfTree(SafPickerUris.PRIMARY_DOWNLOAD_TREE_URI))
     }
 
     @Test

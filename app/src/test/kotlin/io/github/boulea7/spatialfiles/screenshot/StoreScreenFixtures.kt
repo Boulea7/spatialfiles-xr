@@ -34,6 +34,15 @@ object StoreScreenFixtures {
     const val W2_ZIP_TREE_WIDTH_PX: Int = 920 * 2
     const val W2_ZIP_TREE_HEIGHT_PX: Int = 1040 * 2
 
+    /**
+     * 首启引导特大字号（1.3×）焦点窗口：r3 全量成稿在 XL 字阶下高于标准 680dp
+     * W1 视口，加高到 1080dp 让完整引导（标题 / 正文 / 三步 / CTA / 隐私行 / 提示）
+     * 无半行裁切地入镜（与 ZIP 树加高帧同一管线约定）。
+     */
+    const val FIRST_RUN_XL_QUALIFIERS: String = "w1120dp-h1080dp-xhdpi"
+    const val FIRST_RUN_XL_WIDTH_PX: Int = 1120 * 2
+    const val FIRST_RUN_XL_HEIGHT_PX: Int = 1080 * 2
+
     fun cabinet(
         locale: Locale = Locale.ZH_CN,
         opaque: Boolean = false,
@@ -66,7 +75,22 @@ object StoreScreenFixtures {
     }
 
     /** 全新安装首启：未选择来源，W1 主区显示 SAF 授权引导（F1）。 */
-    fun firstRun(): FileCabinetController = FileCabinetController()
+    fun firstRun(
+        locale: Locale = Locale.ZH_CN,
+        fontScale: FontScale = FontScale.STANDARD,
+    ): FileCabinetController = FileCabinetController().apply {
+        if (locale == Locale.EN) setLocale(AppLocale.EN)
+        if (fontScale != FontScale.STANDARD) setFontScale(fontScale)
+    }
+
+    /**
+     * 真实生产首启状态：[FileCabinetController.hydrateProductionSources] 收到空
+     * sources.json —— 源列表为空（不再挂无授权的 GazeDrop 死路来源），
+     * SourceRail 只有「文件来源」标题、SMB v1.1 弱提示与设置行，右区是授权引导。
+     */
+    fun firstRunProd(): FileCabinetController = FileCabinetController().apply {
+        hydrateProductionSources(emptyList())
+    }
 
     /** W2 传输卡焦点画面：五态任务全部入列。 */
     fun transfers(): FileCabinetController = cabinet().apply {

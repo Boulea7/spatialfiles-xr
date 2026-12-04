@@ -187,6 +187,17 @@ class FileCabinetController(
 
     val activeSource: SourceRuntime? get() = sources.firstOrNull { it.config.id == activeSourceId }
 
+    /**
+     * 首启引导的「取消选择」行内提示标记：[onSafTreeResult] 收到 null/空 URI 时置 true，
+     * 成功授权或用户再次点「选择文件夹」（[clearGuideCancelled]）时清除。
+     */
+    var guideCancelled by mutableStateOf(false)
+        private set
+
+    fun clearGuideCancelled() {
+        guideCancelled = false
+    }
+
     private val fileSystem = FixtureFileSystem()
 
     /** 夹具来源 → 内存文件系统适配器（截图 / JVM 测试 / 离线演示）。 */
@@ -257,6 +268,12 @@ class FileCabinetController(
      * 生产启动恢复（SPEC §7 / 评审 #11）：用 sources.json 重建真实 SAF 来源，
      * 并从主存储 Download 树授权派生固定 GazeDrop 收件箱（`Download/GazeDrop` 子目录）。
      * 与默认夹具宇宙互斥；JVM 测试注入假 [RealFileSourceFactory] 后可断言重建结果。
+     *
+     * 首启死路修复（onboarding 问题 1/2/3/5）：没有 Download 授权时**不再**挂
+     * treeUri=null 的 GazeDrop 来源——该来源在访问时必然抛 SecurityException，
+     * 把首启用户带进「错误页 + 重授」死循环；GazeDrop 适配器与运行时行只在
+     * [primaryDownloadUri] 存在时创建，未授权时 W1 只显示首启引导（选择文件夹 /
+     * 系统分享兜底），授权 Download 后由 [onSafTreeResult] 自动追加 GazeDrop 行。
      */
     fun hydrateProductionSources(persisted: List<PersistedSource>) {
         realSources.clear()
@@ -279,12 +296,8 @@ class FileCabinetController(
             // 授权树根就是 Download；GazeDrop 是其下的 GazeDrop 子目录。
             realSourceFactory?.create(downloadConfig, listOf("GazeDrop"))
                 ?.let { realSources[gazeConfig.id] = it }
-        } else {
-            // 尚无授权：无 URI 的 SAF 源在访问时抛 SecurityException → 重授横幅状态机。
-            realSourceFactory?.create(gazeConfig, listOf("Download", "GazeDrop"))
-                ?.let { realSources[gazeConfig.id] = it }
+            runtimes += SourceRuntime(gazeConfig, SourceAvailability.READY)
         }
-        runtimes += SourceRuntime(gazeConfig, SourceAvailability.READY)
         sources = runtimes
     }
 
@@ -300,9 +313,13 @@ class FileCabinetController(
      */
     fun onSafTreeResult(treeUri: String?, displayTitle: String? = null) {
         if (treeUri.isNullOrBlank()) {
+            // 用户在系统选择器取消：首启引导显示行内恢复提示（仍有 toast 轻反馈），
+            // 不把用户带进无来源的死路；再次点「选择文件夹」时先清本标记。
+            guideCancelled = true
             showToast(copy.statusSafCancelled)
             return
         }
+        guideCancelled = false
         val volumeId = SourceTitles.volumeIdOfTree(treeUri)
         val isPrimaryDownload = SourceTitles.isPrimaryDownloadTree(treeUri)
         val config: SourceConfig = if (isPrimaryDownload || volumeId == "primary") {

@@ -1,6 +1,7 @@
 package io.github.boulea7.spatialfiles.i18n
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -68,6 +69,22 @@ class FilesI18nCompletenessTest {
         assertTrue(zh.transferPercentPattern == "{0}%")
         // 隐私说明覆盖无统计 / 无广告。
         assertTrue(zh.settingsPrivacyBody.contains("无统计") && zh.settingsPrivacyBody.contains("无广告"))
+    }
+
+    @Test
+    fun englishCopyUsesCurlyQuotesInsteadOfMarkdownBackticks() {
+        // 商店截图与头显 UI 直接渲染文案：反引号是 Markdown 代码标记，不是界面标点
+        // （onboarding 文案成稿把 SMB 共享名示例改为 “share” / “Public” 引号）。
+        val fields = FilesCopy::class.java.declaredFields.filter { it.type == String::class.java }
+        val offenders = fields.mapNotNull { field ->
+            field.isAccessible = true
+            val enValue = field.get(en) as String
+            if (enValue.contains('`')) field.name to enValue else null
+        }
+        assertTrue("EN FilesCopy values must not contain backticks: $offenders", offenders.isEmpty())
+        // 关键成稿短语锁定：SMB 共享名示例使用弯引号。
+        assertTrue(en.smbStep2Body.contains("“share”") && en.smbStep2Body.contains("“Public”"))
+        assertFalse(en.smbStep2Body.contains('`'))
     }
 
     @Test

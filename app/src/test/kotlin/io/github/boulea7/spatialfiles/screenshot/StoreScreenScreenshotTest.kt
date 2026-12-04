@@ -49,7 +49,12 @@ import java.io.FileInputStream
  *   real-cabinet-en.png            same cabinet in English (source names localized)
  *   real-cabinet-list-zh.png       list view with meta lines
  *   real-cabinet-opaque-large-zh.png  reduce-transparency solid + large type
- *   real-first-run-zh.png          first-run SAF authorization guide (no source selected)
+ *   real-first-run-zh.png          first-run SAF authorization guide (no source selected, r3 copy)
+ *   real-first-run-en.png          same first-run guide in English with the full finalized copy
+ *   real-first-run-zh-xl.png       first-run guide at extra-large font scale (1.3x) in a taller
+ *                                  1120x1080dp focus window -> 2240x2160px so the full copy fits
+ *   real-first-run-prod-zh.png     production hydrateProductionSources(emptyList()): empty rail
+ *                                   (title + SMB v1.1 coming hint + settings) and the guide only
  *   real-gazedrop-inbox-zh.png     GazeDrop 收件箱来源选中：投递文件网格 + 接收时间
  *   real-empty-zh.png              empty folder state
  *   real-error-zh.png              browse load error state
@@ -118,6 +123,36 @@ class StoreScreenScreenshotTest {
     @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
     fun realFirstRunChinese() {
         captureMain("real-first-run-zh.png", StoreScreenFixtures.firstRun())
+    }
+
+    @Test
+    @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
+    fun realFirstRunEnglish() {
+        captureMain("real-first-run-en.png", StoreScreenFixtures.firstRun(locale = StoreScreenFixtures.Locale.EN))
+    }
+
+    @Test
+    @Config(qualifiers = StoreScreenFixtures.FIRST_RUN_XL_QUALIFIERS, application = Application::class)
+    fun realFirstRunZhExtraLarge() {
+        // 特大字号（1.3x）压测 r3 全量成稿文案；加高窗口完整呈现可滚动引导，
+        // 避免标准 680dp 视口底边把隐私行切成半行。
+        val controller = StoreScreenFixtures.firstRun(
+            fontScale = io.github.boulea7.spatialfiles.core.model.FontScale.XLARGE,
+        )
+        captureStorePng(
+            fileName = "real-first-run-zh-xl.png",
+            expectedWidthPx = StoreScreenFixtures.FIRST_RUN_XL_WIDTH_PX,
+            expectedHeightPx = StoreScreenFixtures.FIRST_RUN_XL_HEIGHT_PX,
+        ) {
+            MainHost(controller)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
+    fun realFirstRunProdChinese() {
+        // 生产 hydrate(emptyList())：无源死路，SourceRail 仅标题 + SMB v1.1 弱提示 + 设置。
+        captureMain("real-first-run-prod-zh.png", StoreScreenFixtures.firstRunProd())
     }
 
     @Test

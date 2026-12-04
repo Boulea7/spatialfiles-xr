@@ -38,6 +38,8 @@ data class FilesCopy(
     val navUsb: String,
     val navUsbSub: String,
     val navSmb: String,
+    /** 来源栏底部不可点的 v1.1 预告弱提示（SMB 代码保留为 v1.1 基础，v1.0 无入口）。 */
+    val navSmbComing: String,
     // 来源导航 / 面包屑根节点的显示名：按 SourceConfig 类型走本地化映射，
     // 真实 SAF 目录优先用 DocumentFile 文档名（见 state/SourceTitles.kt）。
     val sourceTitleDownload: String,
@@ -67,7 +69,12 @@ data class FilesCopy(
     val guideTitle: String,
     val guideBody: String,
     val guideChooseFolder: String,
-    val guideOpenGazeDrop: String,
+    /** 三步操作指引（选择文件夹 → 选 Download/U 盘 → 允许）。 */
+    val guideSteps: String,
+    /** 按钮下方的本机处理 / 权限 / 开源一行隐私承诺。 */
+    val guidePrivacyLine: String,
+    /** 取消系统选择器后的行内恢复提示（含系统分享兜底路径）。 */
+    val guideCancelledInline: String,
     val guideAddSmb: String,
     val guideHint: String,
     val statusSafGranted: String,
@@ -294,7 +301,7 @@ object FilesI18n {
     val ZH_CN: FilesCopy = FilesCopy(
         brandName = "空间文件柜",
         kindFolder = "文件夹",
-        brandTagline = "原生空间文件管理 · SAF / USB / GazeDrop / 预览",
+        brandTagline = "在头显里管理你的文件 · 授权文件夹 / U 盘 / GazeDrop",
         langToggleShort = "EN",
         settingsEntry = "设置",
         backToCabinet = "返回文件柜",
@@ -313,6 +320,7 @@ object FilesI18n {
         navUsb = "U 盘 / 外接存储",
         navUsbSub = "系统存储提供方",
         navSmb = "NAS / SMB",
+        navSmbComing = "NAS / SMB · 计划在 v1.1 支持",
         sourceTitleDownload = "下载",
         sourceTitleGazeDrop = "GazeDrop 收件箱",
         sourceTitleUsb = "U 盘 / 外接存储",
@@ -330,20 +338,23 @@ object FilesI18n {
         sourceCredentialsUnavailable = "凭据不可用",
         sourceFileCountPattern = "{0} 个文件",
         sourceReauthorize = "重新选择文件夹",
-        bannerAuthRequired = "文件夹授权已失效或被系统撤销，请重新选择授权文件夹；其他来源不受影响。",
+        bannerAuthRequired = "这个文件夹目前无法访问：授权可能已失效，或文件夹被移动。请重新选择授权文件夹；其他来源不受影响。",
         bannerUsbUnplugged = "U 盘已拔出，该来源已禁用；重新插入后会自动恢复。",
         bannerOffline = "无法连接该服务器，请检查 Wi-Fi 与局域网后重试。",
         bannerCredentials = "保存的凭据在本机不可用，请编辑服务器并重新输入密码。",
 
         guideTitle = "授权访问头显里的文件",
-        guideBody = "选择「下载」或你存放文件的文件夹。SpatialFiles 只能访问你授权的文件夹，" +
-            "不申请「所有文件访问」权限；授权可随时在系统设置中撤销。",
+        guideBody = "空间文件柜只访问你亲手选择的文件夹，比如系统的「下载」，或 U 盘里的目录。" +
+            "授权后，你可以在头显里浏览和预览文件，也可以新建文件夹、重命名、删除，以及复制、移动文件。" +
+            "我们不申请「所有文件访问」权限，v1.0 也不联网；授权随时可以在系统设置中撤销。",
         guideChooseFolder = "选择文件夹",
-        guideOpenGazeDrop = "打开 GazeDrop 收件箱",
+        guideSteps = "① 点「选择文件夹」　② 在系统选择器里选中「下载」或 U 盘　③ 点「允许 / 使用此文件夹」",
+        guidePrivacyLine = "全程本机处理 · 无账号 · 无网络权限 · 无广告 · 开源 Apache-2.0",
+        guideCancelledInline = "已取消。点「选择文件夹」重新开始；授权前也可以用系统分享把文件发给空间文件柜预览。",
         guideAddSmb = "添加 SMB 服务器",
-        guideHint = "没有准备好授权？可以先打开 GazeDrop 收件箱，查看投到 Downloads/GazeDrop 的文件。",
+        guideHint = "GazeDrop 投来的文件保存在「下载 / GazeDrop」里；授权「下载」后，左侧来源栏会自动出现「GazeDrop 收件箱」。",
         statusSafGranted = "文件夹已授权，正在加载文件",
-        statusSafCancelled = "已取消选择；可重新选择文件夹，或先打开 GazeDrop 收件箱",
+        statusSafCancelled = "已取消选择，可随时重新选择文件夹",
 
         searchPlaceholder = "搜索当前文件夹的文件名",
         searchClear = "清除搜索",
@@ -377,11 +388,13 @@ object FilesI18n {
         emptyFolderTitle = "这个文件夹是空的",
         emptyFolderBody = "可以新建文件夹，或通过复制 / 移动把文件整理到这里。",
         emptyGazeTitle = "GazeDrop 收件箱还是空的",
-        emptyGazeBody = "用 GazeDrop 把文件投到 Downloads/GazeDrop，回到这里即可打开预览。",
+        emptyGazeBody = "GazeDrop 是配套的文件投递应用：用它把文件投到头显，文件会自动保存到「下载 / GazeDrop」，" +
+            "回到这里就能预览。你也可以在任意应用里点「分享」，把文件发给「空间文件柜」直接打开。",
         emptySearchTitle = "没有匹配的文件",
         emptySearchBody = "文件名即时过滤；更换关键词或清除搜索试试。",
         errorLoadTitle = "无法读取这个文件夹",
-        errorLoadBody = "存储提供方暂时不可用、授权已失效或目录被移动；请重试或重新授权。",
+        errorLoadBody = "这个文件夹现在读不出来。可能是存储提供方暂时不可用、授权已被系统撤销，或文件夹被移动 / 重命名。" +
+            "可以先重试；仍然失败，请重新选择文件夹。",
 
         renameTitle = "重命名",
         renameFieldLabel = "新的文件名",
@@ -422,7 +435,7 @@ object FilesI18n {
         statusCreateFailedPattern = "新建文件夹失败：{0}",
         statusCopyQueued = "复制任务已加入 W2 传输列表",
         statusMoveQueued = "移动任务已加入 W2 传输列表",
-        statusExternalRequestedPattern = "已请求系统打开「{0}」",
+        statusExternalRequestedPattern = "正在用其他应用打开「{0}」…",
         statusPreviewOpened = "预览窗口已打开",
         statusLocaleSwitched = "语言已切换",
         statusTransferCancelled = "传输已取消",
@@ -507,8 +520,8 @@ object FilesI18n {
         privacyDialogTitle = "隐私与权限说明",
         privacyDialogBody = "SpatialFiles 只通过系统存储访问框架（SAF）读取你亲手授权的文件夹，" +
             "授权可在系统设置中随时撤销；不会申请「所有文件访问」权限。U 盘同样经系统存储提供方授权访问。" +
-            "v1.0 不声明 INTERNET 权限，所有文件处理都在本机完成；SMB 网络连接计划在 v1.1 提供，" +
-            "届时会在本说明与 docs/PRIVACY.md 写明权限理由与凭据保护方式。" +
+            "v1.0 不提供 NAS / SMB 连接，也不申请网络权限；SMB 局域网连接计划在 v1.1 提供，" +
+            "届时会在本说明与隐私政策中写明权限理由与凭据保护方式。" +
             "应用无账号、无云同步、无统计、无崩溃上报、无广告，allowBackup=false。" +
             "完整中英双版隐私政策见仓库 docs/PRIVACY.md；问题与投诉可通过仓库 Issues 联系。",
         privacyCardHint = "点击查看完整说明",
@@ -520,7 +533,7 @@ object FilesI18n {
         w2PreviewSection = "文件预览",
         w2TransfersSection = "传输任务",
         w2TransferEmpty = "暂无传输任务",
-        w2TransferEmptyHint = "在主窗口复制、移动或下载文件后，进度、速度与取消 / 重试会显示在这里。",
+        w2TransferEmptyHint = "在主窗口复制或移动文件后，进度、速度与取消 / 重试会显示在这里。",
         previewEmptyTitle = "选择一个文件开始预览",
         previewEmptyBody = "在主窗口点按图片、PDF、ZIP 或文本文件，内容会在这个独立窗口中打开并实时同步。",
         previewZoomIn = "放大",
@@ -557,7 +570,7 @@ object FilesI18n {
     val EN: FilesCopy = FilesCopy(
         brandName = "SpatialFiles",
         kindFolder = "Folder",
-        brandTagline = "Native spatial file cabinet · SAF / USB / GazeDrop / preview",
+        brandTagline = "Your files in the headset · authorized folders, USB drives and GazeDrop",
         langToggleShort = "中",
         settingsEntry = "Settings",
         backToCabinet = "Back to cabinet",
@@ -576,6 +589,7 @@ object FilesI18n {
         navUsb = "USB drive / external",
         navUsbSub = "System storage provider",
         navSmb = "NAS / SMB",
+        navSmbComing = "NAS / SMB · planned for v1.1",
         sourceTitleDownload = "Downloads",
         sourceTitleGazeDrop = "GazeDrop Inbox",
         sourceTitleUsb = "USB Drive",
@@ -592,22 +606,25 @@ object FilesI18n {
         sourceOffline = "Offline",
         sourceCredentialsUnavailable = "Credentials unavailable",
         sourceFileCountPattern = "{0} files",
-        sourceReauthorize = "Re-select folder",
-        bannerAuthRequired = "Folder access expired or was revoked by the system. Select the folder again; other sources are unaffected.",
+        sourceReauthorize = "Choose folder again",
+        bannerAuthRequired = "This folder is currently unavailable: the grant may have expired or the folder moved. Choose the authorized folder again; other sources are unaffected.",
         bannerUsbUnplugged = "The USB drive was removed and this source is disabled; it returns automatically when reinserted.",
         bannerOffline = "Cannot reach this server. Check Wi-Fi and the LAN, then retry.",
         bannerCredentials = "The saved credentials are unavailable on this device. Edit the server and re-enter the password.",
 
         guideTitle = "Authorize access to files on the headset",
-        guideBody = "Choose Downloads or the folder where you keep files. SpatialFiles can only " +
-            "access folders you authorize and never requests all-files access; you can revoke " +
-            "the grant in system settings at any time.",
+        guideBody = "SpatialFiles only accesses folders you choose yourself — for example the system " +
+            "Downloads folder or a directory on a USB drive. Once authorized, you can browse and preview " +
+            "files in the headset, and create folders, rename, delete, copy and move them. We never request " +
+            "all-files access, and v1.0 has no network permission. You can revoke the grant in system settings at any time.",
         guideChooseFolder = "Choose folder",
-        guideOpenGazeDrop = "Open GazeDrop inbox",
+        guideSteps = "1. Tap Choose folder · 2. Pick Downloads or a USB drive in the system picker · 3. Tap Allow / Use this folder",
+        guidePrivacyLine = "On-device only · No account · No network permission · No ads · Open source (Apache-2.0)",
+        guideCancelledInline = "Cancelled. Tap Choose folder to try again. Before authorizing, you can also share a file to SpatialFiles from the system share sheet to preview it.",
         guideAddSmb = "Add SMB server",
-        guideHint = "Not ready to authorize? Open the GazeDrop inbox first to see files sent to Downloads/GazeDrop.",
+        guideHint = "Files sent by GazeDrop are saved in Downloads/GazeDrop. After you authorize Downloads, the GazeDrop inbox appears automatically in the source list.",
         statusSafGranted = "Folder authorized; loading files",
-        statusSafCancelled = "Selection cancelled. Choose a folder again or open the GazeDrop inbox.",
+        statusSafCancelled = "Selection cancelled. Choose a folder again anytime.",
 
         searchPlaceholder = "Search file names in this folder",
         searchClear = "Clear search",
@@ -641,11 +658,13 @@ object FilesI18n {
         emptyFolderTitle = "This folder is empty",
         emptyFolderBody = "Create a folder or organize files here with copy / move.",
         emptyGazeTitle = "The GazeDrop inbox is empty",
-        emptyGazeBody = "Send files to Downloads/GazeDrop with GazeDrop; they appear here ready to preview.",
+        emptyGazeBody = "GazeDrop is the companion file-drop app: send files to this headset with it and they are saved to " +
+            "Downloads/GazeDrop, ready to preview here. You can also tap Share in any app and send a file to SpatialFiles to open it directly.",
         emptySearchTitle = "No matching files",
         emptySearchBody = "File names are filtered instantly; try another keyword or clear the search.",
         errorLoadTitle = "Could not read this folder",
-        errorLoadBody = "The provider is unavailable, authorization expired or the folder moved. Retry or re-authorize.",
+        errorLoadBody = "This folder can't be read right now. The storage provider may be unavailable, the grant may have been revoked, " +
+            "or the folder was moved or renamed. Try again; if it still fails, choose the folder again.",
 
         renameTitle = "Rename",
         renameFieldLabel = "New file name",
@@ -686,7 +705,7 @@ object FilesI18n {
         statusCreateFailedPattern = "Could not create folder: {0}",
         statusCopyQueued = "Copy task added to the W2 transfer list",
         statusMoveQueued = "Move task added to the W2 transfer list",
-        statusExternalRequestedPattern = "Asked the system to open \"{0}\"",
+        statusExternalRequestedPattern = "Opening “{0}” in another app…",
         statusPreviewOpened = "Preview window opened",
         statusLocaleSwitched = "Language switched",
         statusTransferCancelled = "Transfer cancelled",
@@ -698,7 +717,7 @@ object FilesI18n {
         smbStep1Title = "Find the NAS address",
         smbStep1Body = "Check the NAS admin page or router client list for an IPv4 address or host name (e.g. nas.demo).",
         smbStep2Title = "Enter the share name",
-        smbStep2Body = "Share names look like `share` or `Public`; mind case. After connecting you can also pick from the share list.",
+        smbStep2Body = "Share names look like “share” or “Public”; mind case. After connecting you can also pick from the share list.",
         smbStep3Title = "Enter account and password",
         smbStep3Body = "The Chinese IME works for user names; for special characters in passwords use an English input method or a physical keyboard.",
         smbFieldHost = "Server address",
@@ -773,9 +792,9 @@ object FilesI18n {
         privacyDialogBody = "SpatialFiles only reads folders you explicitly authorize through the system " +
             "Storage Access Framework (SAF); you can revoke the grant in system settings at any time. " +
             "It never requests all-files access. USB drives are accessed through the system storage provider " +
-            "in the same way. v1.0 declares no INTERNET permission and all file handling stays on device; " +
-            "SMB LAN connections are planned for v1.1 and will document the permission reason and credential " +
-            "protection here and in docs/PRIVACY.md. There are no accounts, cloud sync, analytics, crash " +
+            "in the same way. v1.0 does not include NAS/SMB connections and declares no network permission. " +
+            "SMB LAN support is planned for v1.1; the permission reason and credential protection will be " +
+            "documented here and in the privacy policy at that time. There are no accounts, cloud sync, analytics, crash " +
             "reporting or ads, and allowBackup is false. The full bilingual privacy policy lives in " +
             "docs/PRIVACY.md in the repository; report issues via GitHub Issues.",
         privacyCardHint = "Tap for the full note",
@@ -787,7 +806,7 @@ object FilesI18n {
         w2PreviewSection = "File preview",
         w2TransfersSection = "Transfers",
         w2TransferEmpty = "No transfers yet",
-        w2TransferEmptyHint = "Copy, move or download files in the main window; progress, speed and cancel / retry appear here.",
+        w2TransferEmptyHint = "After you copy or move files in the main window, progress, speed and cancel / retry appear here.",
         previewEmptyTitle = "Select a file to preview",
         previewEmptyBody = "Tap an image, PDF, ZIP or text file in the main window; it opens in this independent window and stays in sync.",
         previewZoomIn = "Zoom in",

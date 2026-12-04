@@ -14,7 +14,7 @@ built-in SpatialFiles schematic mock — printing and stamping the notice
 rendered yet. Every shipped detail card carries a short user-facing title, one
 plain-language sentence and a corner badge reading **「真实界面 · JVM 渲染」**.
 
-> **SMB 截图用途说明（v1.1 预留）：** `store/screens/real-smb-*.png`（6 张）是
+> **SMB 截图用途说明（v1.1 预留）：** `store/screens/real-smb-*.png`（5 张）是
 > SMB / NAS 连接功能按 `../docs/SPEC.md` §4.2 顺延到 **v1.1** 的预留功能界面测试
 > 截图，只用于表单生命周期 / 双语诊断的回归与文档记录，**不用于 v1.0 商店页**：
 > `tools/make_poster.py` 的海报与 `detail-1.jpg` … `detail-4.jpg` 均不引用这些
@@ -122,7 +122,7 @@ uv run --with pillow python3 tools/make_poster.py
 python3 -I tools/vibelab_check.py .
 ```
 
-The 25 rendered screens (xhdpi density 2.0; W1 qualifiers
+The 28 rendered screens (xhdpi density 2.0; W1 qualifiers
 `w1120dp-h680dp-xhdpi` → 2240×1360 px, W2 `w920dp-h780dp-xhdpi` →
 1840×1560 px; the detail-3 ZIP-tree focus uses the taller
 `w920dp-h1040dp-xhdpi` → 1840×2080 px):
@@ -131,8 +131,11 @@ The 25 rendered screens (xhdpi density 2.0; W1 qualifiers
 | --- | --- | --- |
 | `real-cabinet-zh.png` / `real-cabinet-en.png` | 2240×1360 | W1 cabinet, Chinese default / English with localized source names (Downloads / GazeDrop Inbox / USB Drive) |
 | `real-cabinet-list-zh.png` | 2240×1360 | List view with type/size/time meta |
-| `real-cabinet-opaque-large-zh.png` | 2240×1360 | Reduce-transparency solid surfaces + XL font scale |
-| `real-first-run-zh.png` | 2240×1360 | First-run SAF authorization guide |
+| `real-cabinet-opaque-large-zh.png` | 2240×1360 | Reduce-transparency solid surfaces + Large font scale (1.15×) |
+| `real-first-run-zh.png` | 2240×1360 | First-run SAF authorization guide with the finalized bilingual copy (body, 3 steps, privacy line, GazeDrop hint) |
+| `real-first-run-en.png` | 2240×1360 | Same first-run guide in English with the full finalized copy |
+| `real-first-run-zh-xl.png` | 2240×2160 | First-run guide at Extra-large font scale (1.3×) in a taller 1120×1080dp focus window so the full finalized copy fits without a half-cut line |
+| `real-first-run-prod-zh.png` | 2240×1360 | Production `hydrateProductionSources(emptyList())`: empty source rail (title + non-clickable NAS/SMB v1.1 coming hint + settings) and the guide only — no GazeDrop dead-end source |
 | `real-gazedrop-inbox-zh.png` | 2240×1360 | GazeDrop 收件箱 source selected: the five delivered files (image/PDF/ZIP/text) with type and size meta — feeds `detail-4.jpg` |
 | `real-empty-zh.png` / `real-error-zh.png` | 2240×1360 | Empty folder / browse error states |
 | `real-info-dialog-zh.png` | 2240×1360 | File info dialog with localized type/source labels |
@@ -151,7 +154,7 @@ The 25 rendered screens (xhdpi density 2.0; W1 qualifiers
 | `real-transfers-zh.png` | 1840×1560 | Five-state transfer list focus card |
 
 The SMB captures (`real-smb-form-*`, `real-smb-fullwidth-zh.png`,
-`real-smb-advice-zh.png`, `real-smb-saved-zh.png`, six files matching
+`real-smb-advice-zh.png`, `real-smb-saved-zh.png`, five files matching
 `real-smb-*`) cover the retained v1.1 groundwork (the production v1.0
 navigation has no SMB entry); they are **v1.1 预留功能的界面测试截图**,
 regression assets for the hardened form lifecycle and bilingual diagnostics, and

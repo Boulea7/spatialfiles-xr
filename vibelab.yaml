@@ -30,7 +30,7 @@ app:
     - 五态传输队列（排队 / 进行 / 完成 / 失败 / 取消）与复制、移动、跨来源进度；经 FileProvider 把 cache/shared 与 transfers 目录的文件以临时读授权交给外部应用
     - 无障碍与交互：降低透明度实底模式、三档字号、减弱动效（加载指示改为静态图标）、60dp 注视 / 捏合热区、自定义可点击元素统一 spatialHoverEffect 注视高亮、手柄返回拦截、触觉与空间音效
     - 隐私优先：v1.0 不声明 INTERNET 权限，不申请「所有文件访问」，无账号、无云同步、无统计、无崩溃上报、无广告，allowBackup=false；完整中英双语隐私政策见仓库 docs/PRIVACY.md
-    - SMB / NAS 连接（smbj、INTERNET 权限理由与 Keystore 凭据保护）按 docs/SPEC.md §4.2 顺延至 v1.1；当前版本保留完整表单、校验、分步状态、中文诊断建议与已保存服务器界面
+    - SMB / NAS 按 docs/SPEC.md §4.2 顺延 v1.1：表单、校验、分步状态、中文诊断建议与已保存服务器代码保留为 v1.1 基础；v1.0 界面无 SMB 入口（来源栏仅有不可点的 v1.1 计划提示），也不声明网络权限
   # CLI yaml 路线：数组去重后必须恰好 1 个官方预设键（见 docs/VIBELAB_RULES.md §4.4）。
   tags:
     - vibelab_server_vibe_app_tag_utility
