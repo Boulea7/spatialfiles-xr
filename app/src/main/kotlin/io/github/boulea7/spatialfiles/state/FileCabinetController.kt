@@ -520,6 +520,17 @@ class FileCabinetController(
     var toast by mutableStateOf<String?>(null)
         private set
 
+    /**
+     * W1 键盘焦点所在条目 id（Item 4）：FileRow / FileGridCard 获得焦点时上报，
+     * F2 / Delete 在没有打开的上下文菜单时作用于该条目。纯状态，不影响渲染。
+     */
+    var keyboardFocusEntryId by mutableStateOf<String?>(null)
+        private set
+
+    fun setKeyboardFocusEntry(id: String?) {
+        keyboardFocusEntryId = id
+    }
+
     fun showContextMenu(entry: FileEntry) {
         contextMenuEntry = entry
     }

@@ -2,6 +2,7 @@ package io.github.boulea7.spatialfiles.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -34,16 +37,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -79,6 +88,7 @@ import io.github.boulea7.spatialfiles.state.SourceTitles
 import io.github.boulea7.spatialfiles.state.ViewMode
 import io.github.boulea7.spatialfiles.tokens.SpatialTokens
 import io.github.boulea7.spatialfiles.tokens.spatialGlassSurface
+import kotlinx.coroutines.launch
 
 /**
  * W1 文件柜主窗的完整内容树（生产 `DefaultWindowContainer` 与 JVM 截图测试共用；
@@ -481,16 +491,99 @@ private fun FirstRunGuide(
 private fun CabinetPane(controller: FileCabinetController, actions: FilesActions) {
     val copy = controller.copy
     val source = controller.activeSource ?: return
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space3)) {
+    // Item 4：grid/list 滚动状态提升到 CabinetPane，供 W1 键盘滚动快捷键与
+    // FileContent 的回顶 LaunchedEffect 共用同一状态。
+    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
+    val searchFocusRequester = remember { FocusRequester() }
+    val scrollScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val arrowScrollPx = with(density) { W1_ARROW_SCROLL_DP.dp.toPx() }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            // W1 键盘兜底（Item 4）：归一化 Compose KeyEvent 后交给纯 Kotlin
+            // resolveW1Shortcut；返回 true 表示事件已消费。子节点（搜索框等）已消费
+            // 的按键不会冒泡到这里，故 W1KeyInput.consumed 固定 false。
+            .onKeyEvent { keyEvent ->
+                if (keyEvent.type != KeyEventType.KeyDown) return@onKeyEvent false
+                val native = keyEvent.nativeKeyEvent
+                val shortcut = resolveW1Shortcut(
+                    input = W1KeyInput(
+                        keyCode = native.keyCode,
+                        ctrlOrMeta = native.isCtrlPressed || native.isMetaPressed,
+                        repeatCount = native.repeatCount,
+                        consumed = false,
+                    ),
+                    hasDialog = controller.dialog != null,
+                    hasContextMenu = controller.contextMenuEntry != null,
+                ) ?: return@onKeyEvent false
+                when (shortcut) {
+                    W1Shortcut.FocusSearch -> {
+                        searchFocusRequester.requestFocus()
+                        true
+                    }
+                    W1Shortcut.Back -> controller.handleSpatialBack()
+                    W1Shortcut.ScrollUp,
+                    W1Shortcut.ScrollDown,
+                    W1Shortcut.PageUp,
+                    W1Shortcut.PageDown,
+                    -> {
+                        val forward = shortcut == W1Shortcut.ScrollDown || shortcut == W1Shortcut.PageDown
+                        scrollScope.launch {
+                            if (controller.viewMode == ViewMode.GRID) {
+                                val delta = if (shortcut == W1Shortcut.ScrollUp || shortcut == W1Shortcut.ScrollDown) {
+                                    arrowScrollPx * if (forward) 1f else -1f
+                                } else {
+                                    gridState.layoutInfo.viewportSize.height * W1_PAGE_RATIO * if (forward) 1f else -1f
+                                }
+                                gridState.scrollBy(delta)
+                            } else {
+                                val delta = if (shortcut == W1Shortcut.ScrollUp || shortcut == W1Shortcut.ScrollDown) {
+                                    arrowScrollPx * if (forward) 1f else -1f
+                                } else {
+                                    listState.layoutInfo.viewportSize.height * W1_PAGE_RATIO * if (forward) 1f else -1f
+                                }
+                                listState.scrollBy(delta)
+                            }
+                        }
+                        true
+                    }
+                    W1Shortcut.RenameFocused,
+                    W1Shortcut.DeleteFocused,
+                    -> {
+                        // 上下文菜单打开时菜单条目优先；否则用卡片焦点上报的 keyboardFocusEntryId。
+                        val target = controller.contextMenuEntry
+                            ?: controller.entries.firstOrNull { it.id == controller.keyboardFocusEntryId }
+                        if (target != null) {
+                            if (shortcut == W1Shortcut.RenameFocused) {
+                                controller.requestRename(target)
+                            } else {
+                                controller.requestDeleteConfirm(target)
+                            }
+                        }
+                        true
+                    }
+                }
+            },
+        verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space3),
+    ) {
         BreadcrumbRow(controller)
-        SearchToolbar(controller, actions)
+        SearchToolbar(controller, actions, searchFocusRequester)
         SortToolbar(controller)
         SourceBanners(controller, actions)
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            FileContent(controller, actions)
+            FileContent(controller, actions, gridState, listState)
         }
     }
 }
+
+/** W1 方向键单次滚动距离（dp，约一个文件行高的舒适步长）。 */
+private const val W1_ARROW_SCROLL_DP: Int = 76
+
+/** PageUp/PageDown 每次滚动视口高度的比例。 */
+private const val W1_PAGE_RATIO: Float = 0.9f
 
 @Composable
 private fun BreadcrumbRow(controller: FileCabinetController) {
@@ -538,7 +631,11 @@ private fun BreadcrumbRow(controller: FileCabinetController) {
 }
 
 @Composable
-private fun SearchToolbar(controller: FileCabinetController, actions: FilesActions) {
+private fun SearchToolbar(
+    controller: FileCabinetController,
+    actions: FilesActions,
+    focusRequester: FocusRequester,
+) {
     val copy = controller.copy
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -562,7 +659,9 @@ private fun SearchToolbar(controller: FileCabinetController, actions: FilesActio
             TextField(
                 value = controller.searchQuery,
                 onValueChange = controller::setSearch,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(focusRequester),
                 colors = brandedTextFieldColors(),
                 placeholder = {
                     Text(copy.searchPlaceholder, fontSize = SpatialTokens.BodySize, color = SpatialTokens.TextPlaceholder)
@@ -704,7 +803,12 @@ private fun StateScrollBox(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun FileContent(controller: FileCabinetController, actions: FilesActions) {
+private fun FileContent(
+    controller: FileCabinetController,
+    actions: FilesActions,
+    gridState: LazyGridState,
+    listState: LazyListState,
+) {
     val copy = controller.copy
     val entries = controller.visibleEntries
     // 错误态的「重新选择文件夹」与 SourceBanners 同一接线：取当前 Activity 发起
@@ -732,7 +836,6 @@ private fun FileContent(controller: FileCabinetController, actions: FilesActions
         }
         entries.isEmpty() -> StateScrollBox { EmptyBrowseState(controller, actions) }
         controller.viewMode == ViewMode.GRID -> {
-            val gridState = rememberLazyGridState()
             // 切换来源 / 目录后回顶，避免新目录停在上一目录的滚动偏移（交互 Q 滚动一致性）。
             LaunchedEffect(controller.activeSourceId, controller.currentPath) {
                 gridState.scrollToItem(0)
@@ -761,7 +864,6 @@ private fun FileContent(controller: FileCabinetController, actions: FilesActions
             }
         }
         else -> {
-            val listState = rememberLazyListState()
             LaunchedEffect(controller.activeSourceId, controller.currentPath) {
                 listState.scrollToItem(0)
             }
@@ -889,6 +991,10 @@ private fun FileRow(entry: FileEntry, controller: FileCabinetController, actions
             .clickable(role = Role.Button, onClickLabel = entry.name) {
                 handleFileClick(entry, controller, actions)
             }
+            // Item 4：键盘 / 焦点落到该行时上报条目 id，供 F2 / Delete 快捷键定位。
+            .onFocusChanged { focusState ->
+                if (focusState.isFocused) controller.setKeyboardFocusEntry(entry.id)
+            }
             .padding(horizontal = SpatialTokens.Space4, vertical = SpatialTokens.Space2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
@@ -936,6 +1042,10 @@ private fun FileGridCard(entry: FileEntry, controller: FileCabinetController, ac
             .spatialHoverEffect()
             .clickable(role = Role.Button, onClickLabel = entry.name) {
                 handleFileClick(entry, controller, actions)
+            }
+            // Item 4：键盘 / 焦点落到该卡片时上报条目 id，供 F2 / Delete 快捷键定位。
+            .onFocusChanged { focusState ->
+                if (focusState.isFocused) controller.setKeyboardFocusEntry(entry.id)
             }
             // glass 升级点② 密度收口：固定两行名后卡片变高，网格卡内边距 16→12dp，
             // 压缩卡片纵向密度、减小第二行在 680dp 视口的折叠量；商店 GazeDrop 焦点帧
