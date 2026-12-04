@@ -162,7 +162,8 @@ class StoreScreenScreenshotTest {
     @Test
     @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
     fun realFirstRunProdChinese() {
-        // 生产 hydrate(emptyList())：无源死路，SourceRail 仅标题 + SMB v1.1 弱提示 + 设置。
+        // 生产 hydrate(emptyList())：无源死路，SourceRail 仅标题 + SMB v1.1 弱提示
+        // （Item 4 起重复的栏底设置行已删除，设置唯一入口是顶栏齿轮），右区是引导。
         captureMain("real-first-run-prod-zh.png", StoreScreenFixtures.firstRunProd())
     }
 

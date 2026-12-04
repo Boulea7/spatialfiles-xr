@@ -375,15 +375,27 @@ fun <T> FilesSegmented(
     ) {
         options.forEach { option ->
             val isSelected = option == selected
+            // Item 4（glass 问题 8/10，组件语言统一）：选中段用与 FilesButton 主 CTA
+            // 同族的纯 AccentSurface 平填 + RadiusControl 同心圆角，不再经过
+            // spatialGlassSurface——后者会叠 FaceLight 渐变 / EdgeLight 反光边 /
+            // elevation 阴影，正是评审裁剪到的「蓝渐变 + rim + 柔影」来源。未选中段
+            // 维持 GlassCard 玻璃胶囊；spatialHoverEffect / clickable / padding 保留。
+            val segmentSurface = if (isSelected) {
+                Modifier
+                    .clip(RoundedCornerShape(SpatialTokens.RadiusControl))
+                    .background(SpatialTokens.AccentSurface)
+            } else {
+                Modifier.spatialGlassSurface(
+                    shape = RoundedCornerShape(SpatialTokens.RadiusControl),
+                    fill = SpatialTokens.GlassCard,
+                    opaque = opaqueEnabled,
+                )
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = SpatialTokens.HitMin)
-                    .spatialGlassSurface(
-                        shape = RoundedCornerShape(SpatialTokens.RadiusControl),
-                        fill = if (isSelected) SpatialTokens.AccentSurface else SpatialTokens.GlassCard,
-                        opaque = opaqueEnabled,
-                    )
+                    .then(segmentSurface)
                     .spatialHoverEffect()
                     .clickable(
                         role = androidx.compose.ui.semantics.Role.Button,

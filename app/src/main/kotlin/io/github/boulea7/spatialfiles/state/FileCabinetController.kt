@@ -870,9 +870,11 @@ class FileCabinetController(
         cancelSmbTestJob()
         // 显式取消全部在途复制 / 移动 Job（协作中断复制流）；ioScope.cancel 也会
         // 取消其子协程，这里先按任务引用取消并让 invokeOnCompletion 清理映射。
-        // 先快照：Job 完成回调在 IO 线程并发 remove 映射条目，直接遍历会 CME
-        // （SoakSimulationTest shutdown 竞态；transferJobs 本身也是 ConcurrentHashMap）。
-        transferJobs.values.toList().forEach { it.cancel() }
+        // transferJobs 是 ConcurrentHashMap：IO 完成回调会并发 remove 条目，其弱一致
+        // 遍历不会抛 CME。这里直接 forEach（hasNext/next 配对）；不要改成
+        // values.toList()——Kotlin toList 的 size==1 快路径会无条件 iterator().next()，
+        // size 与迭代之间最后一个条目被移除时会抛 NoSuchElementException（burst 浸泡竞态）。
+        transferJobs.values.forEach { it.cancel() }
         controllerScope.cancel()
         ioScope.cancel()
     }

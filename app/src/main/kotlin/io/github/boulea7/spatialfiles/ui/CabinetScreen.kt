@@ -330,13 +330,16 @@ private fun CabinetHeader(controller: FileCabinetController, actions: FilesActio
                 maxLines = 1,
             )
         }
+        // Item 4（glass 问题 8/10）：顶栏铬件统一透明材质——语言钮与齿轮都用
+        // FilesTone.GHOST（container=Transparent），60dp 热区不变，不再各带一块
+        // 玻璃底与主 CTA / 分段选中蓝争夺视觉权重。
         FilesButton(
             text = copy.langToggleShort,
             onClick = {
                 actions.select()
                 controller.toggleLocale()
             },
-            tone = FilesTone.SECONDARY,
+            tone = FilesTone.GHOST,
             leadingIcon = FilesIcons.Globe,
             contentDescription = copy.settingsLanguage,
         )
@@ -347,6 +350,7 @@ private fun CabinetHeader(controller: FileCabinetController, actions: FilesActio
                 actions.select()
                 controller.openRoute(CabinetRoute.SETTINGS)
             },
+            tone = FilesTone.GHOST,
         )
     }
 }
@@ -385,16 +389,9 @@ private fun SourceRail(controller: FileCabinetController, actions: FilesActions,
         // v1.1 预告弱提示（不可点）：SMB 表单 / 状态机代码保留为 v1.1 基础，
         // v1.0 界面没有 SMB 入口；只如实告知计划，不提供死路按钮。
         SmbComingHintRow(copy.navSmbComing)
-        // v1.0 按 docs/SPEC.md §4.2 回退闸门移除「添加 SMB 服务器」入口（SMB 顺延 v1.1）；
-        // SMB 表单与状态机代码保留在 SmbScreen / Controller 中作为 v1.1 预研。
-        RailActionRow(
-            icon = PicoIcons.Filled.Gear,
-            label = copy.navSettings,
-            onClick = {
-                actions.select()
-                controller.openRoute(CabinetRoute.SETTINGS)
-            },
-        )
+        // Item 4（glass 问题 8/10 去重）：SourceRail 底部重复的设置行已删除——
+        // 设置唯一入口是顶栏齿轮（CabinetHeader → openRoute(SETTINGS)）。
+        // 栏尾最终为 sources → Spacer → navSmbComing 弱提示。
     }
 }
 
@@ -553,24 +550,6 @@ private fun sourceTile(runtime: SourceRuntime): SourceTileStyle = when (runtime.
         SourceTileStyle(SpatialTokens.TileGreenBg, SpatialTokens.TileGreenInk, PicoIcons.Outlined.Usb)
     is io.github.boulea7.spatialfiles.core.model.SourceConfig.Smb ->
         SourceTileStyle(SpatialTokens.TileBlueBg, SpatialTokens.TileBlueInk, FilesIcons.Server)
-}
-
-@Composable
-private fun RailActionRow(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = SpatialTokens.HitMin)
-            .clip(RoundedCornerShape(SpatialTokens.RadiusControl))
-            .spatialHoverEffect()
-            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
-            .padding(horizontal = SpatialTokens.Space4),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
-    ) {
-        Icon(icon, contentDescription = null, tint = SpatialTokens.AccentSurface, modifier = Modifier.size(24.dp))
-        Text(label, fontSize = SpatialTokens.BodySize, fontWeight = SpatialTokens.StrongWeight, color = SpatialTokens.AccentSurface)
-    }
 }
 
 // ----------------------------------------------------------------------

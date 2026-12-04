@@ -117,7 +117,8 @@ object StoreScreenFixtures {
     /**
      * 真实生产首启状态：[FileCabinetController.hydrateProductionSources] 收到空
      * sources.json —— 源列表为空（不再挂无授权的 GazeDrop 死路来源），
-     * SourceRail 只有「文件来源」标题、SMB v1.1 弱提示与设置行，右区是授权引导。
+     * SourceRail 只有「文件来源」标题与 SMB v1.1 弱提示（Item 4 起栏底重复设置行
+     * 已移除，设置唯一入口是顶栏齿轮），右区是授权引导。
      */
     fun firstRunProd(): FileCabinetController = newController().apply {
         hydrateProductionSources(emptyList())
