@@ -54,6 +54,16 @@ object StoreScreenFixtures {
     const val GAZEDROP_FOCUS_WIDTH_PX: Int = 1120 * 2
     const val GAZEDROP_FOCUS_HEIGHT_PX: Int = 760 * 2
 
+    /**
+     * 浏览错误页焦点加高帧：错误态含图标 + 两行长文案 + 「重试」主按钮 +
+     * 「重新选择文件夹」次按钮（FilesStateView 纵向堆叠），在标准 680dp 视口下
+     * 次按钮落在折叠线以下；加高到 760dp 让两个 CTA 同框完整入镜（生产错误态
+     * 仍由 StateScrollBox 滚动兜底，首帧主 CTA 始终可见）。
+     */
+    const val ERROR_FOCUS_QUALIFIERS: String = "w1120dp-h760dp-xhdpi"
+    const val ERROR_FOCUS_WIDTH_PX: Int = 1120 * 2
+    const val ERROR_FOCUS_HEIGHT_PX: Int = 760 * 2
+
     fun cabinet(
         locale: Locale = Locale.ZH_CN,
         opaque: Boolean = false,

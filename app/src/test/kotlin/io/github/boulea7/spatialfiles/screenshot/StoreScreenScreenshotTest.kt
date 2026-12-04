@@ -60,7 +60,8 @@ import java.io.FileInputStream
  *                                   加高 1120x760dp 焦点帧 -> 2240x1520，第二行 ZIP 卡
  *                                   meta + 下圆角完整入镜（detail-4 源图）
  *   real-empty-zh.png              empty folder state
- *   real-error-zh.png              browse load error state
+ *   real-error-zh.png              browse load error state with retry + reselect CTAs;
+ *                                  taller 1120x760dp focus frame -> 2240x1520 so both buttons fit
  *   real-info-dialog-zh.png        file info dialog with localized source/type labels
  *   real-settings-zh.png / -en.png settings scrolled to feedback + about sections
  *   real-settings-display-zh.png settings scrolled to the display/a11y section
@@ -182,9 +183,17 @@ class StoreScreenScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = StoreScreenFixtures.MAIN_QUALIFIERS, application = Application::class)
+    @Config(qualifiers = StoreScreenFixtures.ERROR_FOCUS_QUALIFIERS, application = Application::class)
     fun realBrowseErrorChinese() {
-        captureMain("real-error-zh.png", StoreScreenFixtures.browseError())
+        // 加高焦点帧（1120x760dp -> 2240x1520）：重试 + 重新选择文件夹两个 CTA
+        // 与完整错误文案同框，不被 680dp 折叠线裁切。
+        captureStorePng(
+            fileName = "real-error-zh.png",
+            expectedWidthPx = StoreScreenFixtures.ERROR_FOCUS_WIDTH_PX,
+            expectedHeightPx = StoreScreenFixtures.ERROR_FOCUS_HEIGHT_PX,
+        ) {
+            MainHost(StoreScreenFixtures.browseError())
+        }
     }
 
     @Test

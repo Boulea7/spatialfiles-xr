@@ -125,10 +125,10 @@ python3 -I tools/vibelab_check.py .
 The 28 rendered screens (xhdpi density 2.0; W1 qualifiers
 `w1120dp-h680dp-xhdpi` → 2240×1360 px, W2 `w920dp-h780dp-xhdpi` →
 1840×1560 px; the detail-3 ZIP-tree focus uses the taller
-`w920dp-h1040dp-xhdpi` → 1840×2080 px; the GazeDrop inbox focus uses the
-taller `w1120dp-h760dp-xhdpi` → 2240×1520 px so the second-row ZIP card
-meta and bottom rounded corner are fully in frame after the fixed two-line
-card names):
+`w920dp-h1040dp-xhdpi` → 1840×2080 px; the GazeDrop inbox and the browse
+error focus frames use the taller `w1120dp-h760dp-xhdpi` → 2240×1520 px
+so the second-row ZIP card meta + rounded corner and the error page's two
+CTAs (retry + rechoose folder) are fully in frame):
 
 | File | Size (px) | Screen |
 | --- | --- | --- |
@@ -140,7 +140,8 @@ card names):
 | `real-first-run-zh-xl.png` | 2240×2160 | First-run guide at Extra-large font scale (1.3×) in a taller 1120×1080dp focus window so the full finalized copy fits without a half-cut line |
 | `real-first-run-prod-zh.png` | 2240×1360 | Production `hydrateProductionSources(emptyList())`: empty source rail (title + non-clickable NAS/SMB v1.1 coming hint + settings) and the guide only — no GazeDrop dead-end source |
 | `real-gazedrop-inbox-zh.png` | 2240×1520 | GazeDrop 收件箱 source selected in a taller 1120×760dp focus window: the five delivered files (image/PDF/ZIP/text) in a 4+1 grid with type/size meta; the second-row ZIP card (`ZIP 压缩包 · 22.9 MB`) meta and rounded corner are fully visible — feeds `detail-4.jpg` |
-| `real-empty-zh.png` / `real-error-zh.png` | 2240×1360 | Empty folder / browse error states |
+| `real-empty-zh.png` | 2240×1360 | Empty folder state with the new-folder CTA |
+| `real-error-zh.png` | 2240×1520 | Browse load error in a taller 1120×760dp focus window: full localized reason, 重试 primary CTA and 重新选择文件夹 secondary CTA; count shows「—」and sort-direction / new-folder controls are disabled |
 | `real-info-dialog-zh.png` | 2240×1360 | File info dialog with localized type/source labels |
 | `real-settings-zh.png` / `real-settings-en.png` | 2240×1360 | Settings scrolled to haptics/sound/About/Privacy |
 | `real-settings-display-zh.png` | 2240×1360 | Display & accessibility section (opaque / font size / reduce motion) |

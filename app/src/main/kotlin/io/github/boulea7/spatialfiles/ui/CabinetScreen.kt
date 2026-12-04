@@ -603,6 +603,8 @@ private fun SearchToolbar(controller: FileCabinetController, actions: FilesActio
             },
             tone = FilesTone.PRIMARY,
             leadingIcon = PicoIcons.Outlined.Plus,
+            // 浏览加载失败时条目不可信，禁止在错误态新建文件夹（先重试 / 重选来源）。
+            enabled = controller.browseError == null,
         )
     }
 }
@@ -637,9 +639,16 @@ private fun SortToolbar(controller: FileCabinetController) {
                 copy.sortAsc else copy.sortDesc,
             onClick = controller::toggleSortDirection,
             iconSize = 22,
+            // 错误态没有可信条目，排序方向切换无意义；排序字段分段保持不变。
+            enabled = controller.browseError == null,
         )
         Text(
-            text = FilesI18nFormat(copy.itemCountPattern, controller.visibleEntries.size),
+            // 错误态条目数未知：用「—」占位，避免把空列表的 0 项误报成真实数量。
+            text = if (controller.browseError != null) {
+                "—"
+            } else {
+                FilesI18nFormat(copy.itemCountPattern, controller.visibleEntries.size)
+            },
             fontSize = SpatialTokens.MetaSize,
             fontWeight = SpatialTokens.BodyWeight,
             color = SpatialTokens.TextMuted,
@@ -698,6 +707,9 @@ private fun StateScrollBox(content: @Composable () -> Unit) {
 private fun FileContent(controller: FileCabinetController, actions: FilesActions) {
     val copy = controller.copy
     val entries = controller.visibleEntries
+    // 错误态的「重新选择文件夹」与 SourceBanners 同一接线：取当前 Activity 发起
+    // SAF 来源选择器（JVM 截图宿主里没有 LaunchActivity，findLaunchActivity 返回 null）。
+    val context = LocalContext.current
     when {
         controller.browseError != null -> StateScrollBox {
             FilesStateView(
@@ -709,6 +721,13 @@ private fun FileContent(controller: FileCabinetController, actions: FilesActions
                 primaryLabel = copy.retry,
                 onPrimary = { actions.commit(); controller.retryBrowse() },
                 primaryIcon = FilesIcons.CircularArrow,
+                // Item 3：错误页第二主动作——重新走 SAF 选文件夹（定位 Download），
+                // 与错误文案「仍然失败，请重新选择文件夹」闭环。
+                secondaryLabel = copy.sourceReauthorize,
+                onSecondary = {
+                    actions.commit()
+                    context.findLaunchActivity()?.launchSourceTreePicker()
+                },
             )
         }
         entries.isEmpty() -> StateScrollBox { EmptyBrowseState(controller, actions) }

@@ -67,6 +67,25 @@ class FileCabinetControllerTest {
     }
 
     @Test
+    fun browseErrorStateIsSetAndRetryRecovers() {
+        // Item 3：错误页状态机——showBrowseError 给出非空 browseError（UI 据此渲染
+        // 重试 + 「重新选择文件夹」第二动作、计数占位「—」并禁用排序方向 / 新建文件夹）；
+        // retryBrowse 清除错误并重新加载当前来源，条目恢复。
+        val c = controller()
+        c.selectSource(CabinetFixtures.localSourceId())
+        assertTrue(c.visibleEntries.size > 10)
+        assertNull(c.browseError)
+
+        c.showBrowseError()
+        assertNotNull(c.browseError)
+        assertEquals(c.copy.errorLoadBody, c.browseError)
+
+        c.retryBrowse()
+        assertNull(c.browseError)
+        assertTrue("retryBrowse should reload the current source entries", c.visibleEntries.size > 10)
+    }
+
+    @Test
     fun defaultsToChineseAndTogglesEnglishInstantly() {
         val c = controller()
         assertEquals(AppLocale.ZH_CN, c.locale)
