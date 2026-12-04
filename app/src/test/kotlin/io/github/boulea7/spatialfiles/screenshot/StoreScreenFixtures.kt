@@ -6,6 +6,7 @@ import io.github.boulea7.spatialfiles.core.smb.SmbConnectError
 import io.github.boulea7.spatialfiles.state.CabinetFixtures
 import io.github.boulea7.spatialfiles.state.FileCabinetController
 import io.github.boulea7.spatialfiles.state.ViewMode
+import kotlinx.coroutines.Dispatchers
 
 /**
  * JVM 商店截图的样例状态构建器（沿用模板管线约定）：每个画面都通过
@@ -64,13 +65,22 @@ object StoreScreenFixtures {
     const val ERROR_FOCUS_WIDTH_PX: Int = 1120 * 2
     const val ERROR_FOCUS_HEIGHT_PX: Int = 760 * 2
 
+    /**
+     * 截图夹具控制器工厂：浏览取数注入 [Dispatchers.Unconfined]（Item 3），
+     * selectSource 在组合前同步完成 entries 加载——Roborazzi 捕获不等待 IO 协程，
+     * 否则全部 W1 截图会渲染成空列表。传输协程仍走控制器 IO 作用域。
+     */
+    private fun newController(): FileCabinetController = FileCabinetController().apply {
+        browseDispatcher = Dispatchers.Unconfined
+    }
+
     fun cabinet(
         locale: Locale = Locale.ZH_CN,
         opaque: Boolean = false,
         fontScale: FontScale = FontScale.STANDARD,
         view: ViewMode = ViewMode.GRID,
     ): FileCabinetController {
-        val controller = FileCabinetController()
+        val controller = newController()
         if (locale == Locale.EN) controller.setLocale(AppLocale.EN)
         if (opaque) controller.setReduceTransparency(true)
         if (fontScale != FontScale.STANDARD) controller.setFontScale(fontScale)
@@ -86,7 +96,7 @@ object StoreScreenFixtures {
 
     /** GazeDrop 收件箱焦点画面：选中约定的 GazeDrop 来源，网格展示投递进来的文件。 */
     fun gazeDropInbox(locale: Locale = Locale.ZH_CN): FileCabinetController =
-        FileCabinetController().apply {
+        newController().apply {
             if (locale == Locale.EN) setLocale(AppLocale.EN)
             selectSource(CabinetFixtures.gazedropSourceId())
         }
@@ -99,7 +109,7 @@ object StoreScreenFixtures {
     fun firstRun(
         locale: Locale = Locale.ZH_CN,
         fontScale: FontScale = FontScale.STANDARD,
-    ): FileCabinetController = FileCabinetController().apply {
+    ): FileCabinetController = newController().apply {
         if (locale == Locale.EN) setLocale(AppLocale.EN)
         if (fontScale != FontScale.STANDARD) setFontScale(fontScale)
     }
@@ -109,7 +119,7 @@ object StoreScreenFixtures {
      * sources.json —— 源列表为空（不再挂无授权的 GazeDrop 死路来源），
      * SourceRail 只有「文件来源」标题、SMB v1.1 弱提示与设置行，右区是授权引导。
      */
-    fun firstRunProd(): FileCabinetController = FileCabinetController().apply {
+    fun firstRunProd(): FileCabinetController = newController().apply {
         hydrateProductionSources(emptyList())
     }
 
@@ -119,7 +129,7 @@ object StoreScreenFixtures {
     }
 
     fun smbFormFilled(locale: Locale = Locale.ZH_CN, opaque: Boolean = false): FileCabinetController =
-        FileCabinetController().apply {
+        newController().apply {
             if (locale == Locale.EN) setLocale(AppLocale.EN)
             if (opaque) setReduceTransparency(true)
             openRoute(io.github.boulea7.spatialfiles.state.CabinetRoute.SMB_FORM)
@@ -134,14 +144,14 @@ object StoreScreenFixtures {
             }
         }
 
-    fun smbFullWidth(): FileCabinetController = FileCabinetController().apply {
+    fun smbFullWidth(): FileCabinetController = newController().apply {
         openRoute(io.github.boulea7.spatialfiles.state.CabinetRoute.SMB_FORM)
         updateSmbForm { it.copy(host = "nas。demo", share = "公共") }
         showSmbValidation()
     }
 
     /** SMB 已保存服务器卡焦点画面（默认夹具含一台 demo NAS；再经公开 API 加第二台）。 */
-    fun smbSaved(): FileCabinetController = FileCabinetController().apply {
+    fun smbSaved(): FileCabinetController = newController().apply {
         updateSmbForm {
             it.copy(
                 host = "nas-office.demo",
@@ -161,13 +171,13 @@ object StoreScreenFixtures {
     }
 
     fun smbAdvice(error: SmbConnectError = SmbConnectError.TCP_UNREACHABLE_OR_TIMEOUT): FileCabinetController =
-        FileCabinetController().apply {
+        newController().apply {
             updateSmbForm { it.copy(host = "nas-timeout.demo", share = "公共") }
             showSmbAdvicePreview(error)
         }
 
     fun settings(locale: Locale = Locale.ZH_CN, opaque: Boolean = false): FileCabinetController =
-        FileCabinetController().apply {
+        newController().apply {
             if (locale == Locale.EN) setLocale(AppLocale.EN)
             if (opaque) setReduceTransparency(true)
             showSettings()

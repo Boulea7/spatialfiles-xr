@@ -46,7 +46,9 @@ import io.github.boulea7.spatialfiles.core.zip.ZipTreeNode
 import io.github.boulea7.spatialfiles.i18n.FilesCopy
 import io.github.boulea7.spatialfiles.i18n.FilesI18n
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -404,25 +406,52 @@ class FileCabinetController(
 
     val isSearching: Boolean get() = searchQuery.isNotBlank()
 
+    /**
+     * 浏览取数调度器（Item 3 / Q4 主线程 SAF IPC ANR）：生产为 [Dispatchers.IO]，
+     * 把 [FileSource.children] 的阻塞 DocumentFile / 文件系统 IPC 移出主线程；
+     * JVM 状态机测试与 Roborazzi 截图夹具注入 [Dispatchers.Unconfined]，使
+     * `selectSource` 后的 entries 同步断言与首帧渲染确定性就绪。
+     */
+    internal var browseDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+    /** 浏览代际令牌：每次 [loadCurrent] 递增；旧协程回填时代际不匹配即丢弃结果。 */
+    private var browseGeneration = 0
+
+    /**
+     * 加载当前活动来源 / 目录的直接子条目。
+     *
+     * 每次调用先递增 [browseGeneration] 并捕获本次 `activeSourceId`；在
+     * [browseDispatcher] 上执行阻塞 `source.children(currentPath)`，回填前校验
+     * 代际与活动来源——快速切目录 / 切来源时旧请求的结果一律丢弃，杜绝串目录。
+     * 错误映射保持原语义：[SecurityException] → AUTHORIZATION_REQUIRED +
+     * [copy.errorLoadBody]；其他异常 → 空列表 + [copy.errorLoadBody]。
+     * 所有调用点（selectSource / enterEntry / jumpCrumb / browseBack /
+     * retryBrowse / onSafTreeResult）签名不变。
+     */
     fun loadCurrent() {
+        val generation = ++browseGeneration
         val sourceId = activeSourceId ?: return
-        val source = sourceFor(sourceId)
         browseError = null
+        val source = sourceFor(sourceId)
         if (source == null) {
             entries = emptyList()
             return
         }
-        try {
-            entries = source.children(currentPath)
-            setActiveAvailability(SourceAvailability.READY)
-        } catch (e: SecurityException) {
-            // SAF 持久授权被撤销 / 提供方变化：中文重授横幅 + 错误态，不崩溃、不影响其他源（F1-4）。
-            entries = emptyList()
-            setActiveAvailability(SourceAvailability.AUTHORIZATION_REQUIRED)
-            browseError = copy.errorLoadBody
-        } catch (e: Exception) {
-            entries = emptyList()
-            browseError = copy.errorLoadBody
+        ioScope.launch(browseDispatcher) {
+            val result = runCatching { source.children(currentPath) }
+            // 代际或活动来源已变化：本次结果属于过期加载，直接丢弃。
+            if (generation != browseGeneration || activeSourceId != sourceId) return@launch
+            result.onSuccess { loaded ->
+                entries = loaded
+                setActiveAvailability(SourceAvailability.READY)
+            }.onFailure { e ->
+                entries = emptyList()
+                if (e is SecurityException) {
+                    // SAF 持久授权被撤销 / 提供方变化：中文重授横幅 + 错误态，不崩溃、不影响其他源（F1-4）。
+                    setActiveAvailability(SourceAvailability.AUTHORIZATION_REQUIRED)
+                }
+                browseError = copy.errorLoadBody
+            }
         }
     }
 

@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import kotlinx.coroutines.Dispatchers
 
 /**
  * 真实 SAF 来源接线的 JVM 测试（评审 #10 / #11 / #14）：
@@ -107,7 +108,10 @@ class SafSourceWiringTest {
 
     @Test
     fun safGrantUpsertsSameTreeAndDedupsEncodedUriVariant() {
-        val c = FileCabinetController()
+        // Item 3：浏览取数改 IO 协程后，本类的同步 entries / 授权状态断言注入
+        // Unconfined，让 onSafTreeResult / selectSource / restoreLastSource 的
+        // 加载在调用线程确定性完成（真实生产仍走 Dispatchers.IO）。
+        val c = FileCabinetController().apply { browseDispatcher = Dispatchers.Unconfined }
         val factory = RecordingFactory()
         c.attachRealSourceFactory(factory)
 
@@ -135,7 +139,10 @@ class SafSourceWiringTest {
 
     @Test
     fun distinctUsbVolumesCoexistAndArePersisted() {
-        val c = FileCabinetController()
+        // Item 3：浏览取数改 IO 协程后，本类的同步 entries / 授权状态断言注入
+        // Unconfined，让 onSafTreeResult / selectSource / restoreLastSource 的
+        // 加载在调用线程确定性完成（真实生产仍走 Dispatchers.IO）。
+        val c = FileCabinetController().apply { browseDispatcher = Dispatchers.Unconfined }
         c.attachRealSourceFactory(RecordingFactory())
         val persisted = mutableListOf<List<PersistedSource>>()
         c.attachSourcePersistence { records -> persisted += records }
@@ -161,7 +168,10 @@ class SafSourceWiringTest {
 
     @Test
     fun hydrateRebuildsPersistedSourcesAndDerivesGazeDrop() {
-        val c = FileCabinetController()
+        // Item 3：浏览取数改 IO 协程后，本类的同步 entries / 授权状态断言注入
+        // Unconfined，让 onSafTreeResult / selectSource / restoreLastSource 的
+        // 加载在调用线程确定性完成（真实生产仍走 Dispatchers.IO）。
+        val c = FileCabinetController().apply { browseDispatcher = Dispatchers.Unconfined }
         val factory = RecordingFactory()
         c.attachRealSourceFactory(factory)
 
@@ -197,7 +207,10 @@ class SafSourceWiringTest {
 
         // 模拟 Application 重启：新控制器 + 新工厂 + 从磁盘加载。
         val reloaded = SourceStore(dir).load()
-        val c = FileCabinetController()
+        // Item 3：浏览取数改 IO 协程后，本类的同步 entries / 授权状态断言注入
+        // Unconfined，让 onSafTreeResult / selectSource / restoreLastSource 的
+        // 加载在调用线程确定性完成（真实生产仍走 Dispatchers.IO）。
+        val c = FileCabinetController().apply { browseDispatcher = Dispatchers.Unconfined }
         c.attachRealSourceFactory(RecordingFactory())
         c.loadSettings(AppSettings.DEFAULT.copy(lastSourceId = "usb:1A2B-3C4D"))
         c.hydrateProductionSources(reloaded)
@@ -210,7 +223,10 @@ class SafSourceWiringTest {
 
     @Test
     fun revokedPermissionMarksAuthorizationRequiredAndShowsError() {
-        val c = FileCabinetController()
+        // Item 3：浏览取数改 IO 协程后，本类的同步 entries / 授权状态断言注入
+        // Unconfined，让 onSafTreeResult / selectSource / restoreLastSource 的
+        // 加载在调用线程确定性完成（真实生产仍走 Dispatchers.IO）。
+        val c = FileCabinetController().apply { browseDispatcher = Dispatchers.Unconfined }
         c.attachRealSourceFactory { _, _ -> ThrowingFileSource("usb:1A2B-3C4D") }
 
         c.onSafTreeResult(usbAUri, "USB-A")
@@ -224,7 +240,10 @@ class SafSourceWiringTest {
 
     @Test
     fun cancelledSmbTestNeverPublishesLateAdviceOrShares() {
-        val c = FileCabinetController()
+        // Item 3：浏览取数改 IO 协程后，本类的同步 entries / 授权状态断言注入
+        // Unconfined，让 onSafTreeResult / selectSource / restoreLastSource 的
+        // 加载在调用线程确定性完成（真实生产仍走 Dispatchers.IO）。
+        val c = FileCabinetController().apply { browseDispatcher = Dispatchers.Unconfined }
         c.openRoute(CabinetRoute.SMB_FORM)
         c.updateSmbForm { it.copy(host = "timeout.demo", share = "公共") }
         assertTrue(c.startSmbTest())
@@ -242,7 +261,10 @@ class SafSourceWiringTest {
 
     @Test
     fun leavingSmbRouteCancelsInFlightTest() {
-        val c = FileCabinetController()
+        // Item 3：浏览取数改 IO 协程后，本类的同步 entries / 授权状态断言注入
+        // Unconfined，让 onSafTreeResult / selectSource / restoreLastSource 的
+        // 加载在调用线程确定性完成（真实生产仍走 Dispatchers.IO）。
+        val c = FileCabinetController().apply { browseDispatcher = Dispatchers.Unconfined }
         c.openRoute(CabinetRoute.SMB_FORM)
         c.updateSmbForm { it.copy(host = "timeout.demo", share = "公共") }
         assertTrue(c.startSmbTest())
@@ -257,7 +279,10 @@ class SafSourceWiringTest {
 
     @Test
     fun completedSmbTestPublishesAdviceFromFormSnapshot() {
-        val c = FileCabinetController()
+        // Item 3：浏览取数改 IO 协程后，本类的同步 entries / 授权状态断言注入
+        // Unconfined，让 onSafTreeResult / selectSource / restoreLastSource 的
+        // 加载在调用线程确定性完成（真实生产仍走 Dispatchers.IO）。
+        val c = FileCabinetController().apply { browseDispatcher = Dispatchers.Unconfined }
         c.updateSmbForm { it.copy(host = "timeout.demo", share = "公共") }
         assertTrue(c.startSmbTest())
         Thread.sleep(2500)

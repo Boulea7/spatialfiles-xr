@@ -31,6 +31,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
+import kotlinx.coroutines.Dispatchers
 
 /**
  * 30 分钟崩溃-free 竞赛要求的 45 模拟分钟浸泡测试（ITEM 1）。
@@ -125,7 +126,7 @@ class SoakSimulationTest {
     @Test
     fun injectedClockAndSequenceMakeCopyIdsUniqueAndShutdownCancelsScopes() {
         val clock = FakeClock(1_700_000_000_000L)
-        val c = FileCabinetController(clock = clock)
+        val c = FileCabinetController(clock = clock).apply { browseDispatcher = Dispatchers.Unconfined }
         assertTrue(c.scopesActiveForTest())
         c.selectSource(CabinetFixtures.localSourceId())
         val entry = c.entries.first { it.name == "README.md" }
@@ -156,7 +157,7 @@ class SoakSimulationTest {
 
     @Test
     fun burstCopiesNeverExceedGlobalConcurrencyCap() {
-        val c = FileCabinetController()
+        val c = FileCabinetController().apply { browseDispatcher = Dispatchers.Unconfined }
         val gate = CopyGate()
         c.attachRealSourceFactory { config, _ -> GateFileSource(config.id, gate) }
         c.hydrateProductionSources(
@@ -214,7 +215,9 @@ class SoakSimulationTest {
         val rng = Random(SOAK_SEED)
         val stats = SoakStats()
 
-        val c = FileCabinetController(clock = clock)
+        // 浸泡驱动要求每拍读到的 entries 确定就绪：浏览取数注入 Unconfined
+        // （生产仍为 IO 协程 + 代际取消）；传输复制依旧走真实 IO 作用域并轮询终态。
+        val c = FileCabinetController(clock = clock).apply { browseDispatcher = Dispatchers.Unconfined }
         c.attachSettingsPersistence { settings ->
             // 与生产 Application 一样把每次设置变更落盘；测试用同步 sink 保证断言时已持久化。
             settingsStore.save(settings)

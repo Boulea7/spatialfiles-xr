@@ -8,6 +8,7 @@ import io.github.boulea7.spatialfiles.core.smb.SmbConnectError
 import io.github.boulea7.spatialfiles.core.smb.SmbIssueCode
 import io.github.boulea7.spatialfiles.core.smb.SmbForm
 import io.github.boulea7.spatialfiles.core.path.FileNameValidation
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -22,7 +23,14 @@ import org.junit.Test
  */
 class FileCabinetControllerTest {
 
-    private fun controller(): FileCabinetController = FileCabinetController()
+    /**
+     * 状态机测试工厂：浏览取数注入 [Dispatchers.Unconfined]（Item 3），使
+     * selectSource / enterEntry 后的 entries 同步就绪，保持既有同步断言确定性；
+     * 传输复制协程仍走控制器 ioScope 的 Dispatchers.IO，异步终态用轮询等待。
+     */
+    private fun controller(): FileCabinetController = FileCabinetController().apply {
+        browseDispatcher = Dispatchers.Unconfined
+    }
 
     @Test
     fun hydrateEmptyProductionSourcesHasNoGazeDropDeadEnd() {

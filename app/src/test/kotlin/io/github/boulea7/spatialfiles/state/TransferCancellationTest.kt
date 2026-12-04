@@ -14,6 +14,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
 
 /**
  * Item 2 传输取消协作化测试（交互 Q6 数据安全）：
@@ -29,7 +30,7 @@ class TransferCancellationTest {
     @Test
     fun cancelDuringChunkedMoveStopsCoroutineKeepsCopyAndNeverDeletesSource() {
         val source = ChunkedCancelSource("local:content://cancel-tree")
-        val c = FileCabinetController()
+        val c = FileCabinetController().apply { browseDispatcher = Dispatchers.Unconfined }
         c.attachRealSourceFactory { _, _ -> source }
         c.hydrateProductionSources(
             listOf(
@@ -83,7 +84,7 @@ class TransferCancellationTest {
     @Test
     fun failedCopyRetryReusesOpAndRunsToCompleted() {
         val source = FlakyCopySource("local:content://retry-tree")
-        val c = FileCabinetController()
+        val c = FileCabinetController().apply { browseDispatcher = Dispatchers.Unconfined }
         c.attachRealSourceFactory { _, _ -> source }
         c.hydrateProductionSources(
             listOf(
