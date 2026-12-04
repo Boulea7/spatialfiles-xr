@@ -265,6 +265,33 @@ class FileCabinetControllerTest {
     }
 
     @Test
+    fun previewInfoCardBackClosesCardBeforeWindow() {
+        // Item 1（interaction Q20 / glass 问题 17）：W2 信息卡打开时，首次返回只关
+        // 信息卡（previewInfoOpen=false），W2 窗口与注册 closer 都不动；第二次返回
+        // 才经 previewWindowCloser 关窗。
+        val c = controller()
+        c.selectSource(CabinetFixtures.localSourceId())
+        val pdf = c.entries.first { it.name == "空间文件柜-功能清单.pdf" }
+        c.openPreview(pdf)
+        assertTrue(c.previewWindowOpen)
+        c.previewInfoOpen = true
+        var closed = false
+        c.previewWindowCloser = { closed = true; c.closePreview() }
+
+        assertTrue(c.handleSpatialBack())
+        assertFalse(c.previewInfoOpen)
+        assertFalse("first back must not close the W2 window", closed)
+        assertTrue(c.previewWindowOpen)
+        assertNotNull(c.preview)
+
+        assertTrue(c.handleSpatialBack())
+        assertTrue("second back must invoke the registered window closer", closed)
+        assertFalse(c.previewWindowOpen)
+        assertNull(c.preview)
+        c.previewWindowCloser = null
+    }
+
+    @Test
     fun smbFullWidthPeriodIsDetectedAndReplaced() {
         val c = controller()
         c.openSmbFormForAdd()

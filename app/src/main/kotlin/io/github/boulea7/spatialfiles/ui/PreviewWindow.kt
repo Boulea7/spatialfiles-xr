@@ -163,7 +163,9 @@ private fun PreviewHeader(
                 .background(SpatialTokens.TileBlueBg),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(FilesIcons.Server, contentDescription = null, tint = SpatialTokens.TileBlueInk, modifier = Modifier.size(26.dp))
+            // W2 头图标与 W1 顶栏统一为品牌三层抽屉柜 glyph（Item 1 / glass 问题 17）；
+            // 砖底 / 蓝色 ink / 26dp 尺寸保持不变。
+            Icon(FilesIcons.Cabinet, contentDescription = null, tint = SpatialTokens.TileBlueInk, modifier = Modifier.size(26.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(copy.w2Title, fontSize = SpatialTokens.TitleSize, fontWeight = SpatialTokens.StrongWeight, color = SpatialTokens.TextPrimary)
@@ -854,7 +856,11 @@ internal fun TransferCard(controller: FileCabinetController, actions: FilesActio
                 color = SpatialTokens.TextPrimary,
             )
             Text(
-                "${controller.transfers.count { !it.isTerminal }} / ${controller.transfers.size}",
+                FilesI18nFormat(
+                    copy.transfersSummaryPattern,
+                    controller.transfers.count { !it.isTerminal },
+                    controller.transfers.size,
+                ),
                 fontSize = SpatialTokens.MetaSize,
                 fontWeight = SpatialTokens.BodyWeight,
                 color = SpatialTokens.TextMuted,

@@ -1382,6 +1382,12 @@ class FileCabinetController(
             contextMenuEntry = null
             return true
         }
+        // W2 信息卡是盖在预览窗上的二级浮层：返回先关信息卡，再按一次才关 W2
+        // （interaction Q20 / glass 问题 17），避免一次返回把两层一起关掉。
+        if (previewInfoOpen) {
+            previewInfoOpen = false
+            return true
+        }
         if (previewWindowOpen) {
             val closer = previewWindowCloser
             if (closer != null) closer.invoke() else closePreview()

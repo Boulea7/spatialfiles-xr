@@ -12,8 +12,15 @@ import io.github.boulea7.spatialfiles.core.model.AppLocale
  * 传输状态/类型名）复用 `core.i18n.CoreCopy`，本表面向屏幕框架与交互文案。
  *
  * 参数占位符统一 `{0}` 形式，由 [FilesI18n.format] 替换。
+ *
+ * 刻意声明为普通 `class` 而非 `data class`：本表已有 240+ 个 String 键，data class
+ * 生成的合成 `copy$default`（全参数 + 默认值掩码 int + marker）参数槽会越过 JVM
+ * 方法描述符 255 槽上限，导致 `ClassFormatError: Too many arguments in method
+ * signature`（JVM/ART 均无法加载该类）。本表是不可变文案表，全仓只按字段读取、
+ * 从不使用 copy/equals/解构；新增键只需在主构造器追加 `val` 字段并在 ZH_CN/EN
+ * 两个实例中赋值。
  */
-data class FilesCopy(
+class FilesCopy(
     // 品牌与顶部
     val brandName: String,
     val brandTagline: String,
@@ -259,6 +266,8 @@ data class FilesCopy(
     val w2TransfersSection: String,
     val w2TransferEmpty: String,
     val w2TransferEmptyHint: String,
+    /** 传输卡标题行计数标签：{0}=未完成任务数，{1}=任务总数（Item 1：替代裸「n / m」）。 */
+    val transfersSummaryPattern: String,
     val previewEmptyTitle: String,
     val previewEmptyBody: String,
     val previewZoomIn: String,
@@ -534,6 +543,7 @@ object FilesI18n {
         w2TransfersSection = "传输任务",
         w2TransferEmpty = "暂无传输任务",
         w2TransferEmptyHint = "在主窗口复制或移动文件后，进度、速度与取消 / 重试会显示在这里。",
+        transfersSummaryPattern = "{0} 个未完成 · 共 {1} 个任务",
         previewEmptyTitle = "选择一个文件开始预览",
         previewEmptyBody = "在主窗口点按图片、PDF、ZIP 或文本文件，内容会在这个独立窗口中打开并实时同步。",
         previewZoomIn = "放大",
@@ -807,6 +817,7 @@ object FilesI18n {
         w2TransfersSection = "Transfers",
         w2TransferEmpty = "No transfers yet",
         w2TransferEmptyHint = "After you copy or move files in the main window, progress, speed and cancel / retry appear here.",
+        transfersSummaryPattern = "{0} active · {1} total",
         previewEmptyTitle = "Select a file to preview",
         previewEmptyBody = "Tap an image, PDF, ZIP or text file in the main window; it opens in this independent window and stays in sync.",
         previewZoomIn = "Zoom in",
