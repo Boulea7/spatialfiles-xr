@@ -185,12 +185,14 @@ private class ProductionFilesActions(
         controller.closePreview()
     }
 
-    override fun openExternal(entry: FileEntry) {
+    override fun openExternal(entry: FileEntry): Boolean {
         // F6.3 / §4.1-15：真实 SAF 条目 id 即 DocumentFile content URI（应用持有持久授权，
         // 可转发临时读授权）；transfers/cache 桥接文件未来经 FileProvider authority 生成
         // content://。带 FLAG_GRANT_READ_URI_PERMISSION 发 ACTION_VIEW，系统选择器列出
         // 兼容播放器（含 OpenStereoPlayer，若已安装）；无匹配时由系统提示。
-        val uri = resolveExternalUri(entry) ?: return
+        // Item 3：URI 无法解析或 startActivity 抛异常时返回 false，由 UI 给
+        // 「没有可用的应用打开…」反馈，不再无条件显示「正在用其他应用打开」。
+        val uri = resolveExternalUri(entry) ?: return false
         val mime = entry.mimeHint
             ?: runCatching { context.contentResolver.getType(uri) }.getOrNull()
             ?: "*/*"
@@ -202,7 +204,10 @@ private class ProductionFilesActions(
         val chooser = Intent.createChooser(viewIntent, controller.copy.actionOpenExternal).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(chooser) }
+        return runCatching {
+            context.startActivity(chooser)
+            true
+        }.getOrDefault(false)
     }
 
     /** 把条目解析为可授予读权限的 content/file URI；夹具演示条目无真实 backing 文件时返回 null。 */

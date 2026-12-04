@@ -1319,8 +1319,17 @@ internal fun handleFileClick(entry: FileEntry, controller: FileCabinetController
         controller.openPreview(entry)
         actions.openPreviewWindow()
     } else {
-        controller.showToast(FilesI18nFormat(controller.copy.statusExternalRequestedPattern, entry.name))
-        actions.openExternal(entry)
+        // Item 3（Q17 / SPEC §4.1-15、F6.3）：先发起外部打开并按返回成败给反馈；
+        // 失败（无 content/file URI、无可用应用或启动异常）提示无可用应用，
+        // 不再先弹「正在用其他应用打开」的假成功 toast。
+        val opened = actions.openExternal(entry)
+        controller.showToast(
+            FilesI18nFormat(
+                if (opened) controller.copy.statusExternalRequestedPattern
+                else controller.copy.statusExternalUnavailablePattern,
+                entry.name,
+            ),
+        )
     }
 }
 

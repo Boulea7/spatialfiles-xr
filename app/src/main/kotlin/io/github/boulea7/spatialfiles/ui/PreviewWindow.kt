@@ -460,7 +460,13 @@ private fun PdfStage(
                     primaryLabel = copy.previewOpenExternal,
                     onPrimary = {
                         actions.commit()
-                        actions.openExternal(entry)
+                        // PDF 渲染失败后的「用其他应用打开」：失败也要给无应用反馈。
+                        val opened = actions.openExternal(entry)
+                        if (!opened) {
+                            controller.showToast(
+                                FilesI18nFormat(copy.statusExternalUnavailablePattern, entry.name),
+                            )
+                        }
                     },
                 )
                 else -> PdfPageSkeleton()
@@ -704,8 +710,15 @@ private fun ExternalStage(
         primaryLabel = copy.previewOpenExternal,
         onPrimary = {
             actions.commit()
-            controller.showToast(FilesI18nFormat(copy.statusExternalRequestedPattern, entry.name))
-            actions.openExternal(entry)
+            // Item 3：与 W1 handleFileClick 同一成败口径，失败时提示无可用应用。
+            val opened = actions.openExternal(entry)
+            controller.showToast(
+                FilesI18nFormat(
+                    if (opened) copy.statusExternalRequestedPattern
+                    else copy.statusExternalUnavailablePattern,
+                    entry.name,
+                ),
+            )
         },
     )
 }

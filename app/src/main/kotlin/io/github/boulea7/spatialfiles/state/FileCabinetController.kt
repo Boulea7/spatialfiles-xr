@@ -1438,8 +1438,12 @@ interface FilesActions {
     /** 关闭 W2 并释放预览资源。 */
     fun closePreviewWindow()
 
-    /** 视频 / 音频 / 其他类型交外部应用（数据切片接 FileProvider + ACTION_VIEW）。 */
-    fun openExternal(entry: FileEntry)
+    /**
+     * 视频 / 音频 / 其他类型交外部应用（数据切片接 FileProvider + ACTION_VIEW）。
+     * @return true 表示已成功发起系统选择器 / Intent；false 表示无法解析可授予读权限
+     *  的 URI 或启动失败（调用方据此提示「没有可用的应用」，不得再显示假成功 toast）。
+     */
+    fun openExternal(entry: FileEntry): Boolean
 
     /** NetSight 诊断跳转（未安装时 UI 给自查清单）。 */
     fun diagnoseNetSight()
@@ -1453,6 +1457,6 @@ object NoopFilesActions : FilesActions {
     override fun close() = Unit
     override fun openPreviewWindow() = Unit
     override fun closePreviewWindow() = Unit
-    override fun openExternal(entry: FileEntry) = Unit
+    override fun openExternal(entry: FileEntry): Boolean = true
     override fun diagnoseNetSight() = Unit
 }
