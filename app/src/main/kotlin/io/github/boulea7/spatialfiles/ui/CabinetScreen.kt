@@ -1,7 +1,9 @@
 package io.github.boulea7.spatialfiles.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,12 +48,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -60,6 +71,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.pico.spatial.ui.design.Icon
 import com.pico.spatial.ui.design.Text
@@ -89,6 +101,7 @@ import io.github.boulea7.spatialfiles.state.ViewMode
 import io.github.boulea7.spatialfiles.tokens.SpatialTokens
 import io.github.boulea7.spatialfiles.tokens.spatialGlassSurface
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * W1 文件柜主窗的完整内容树（生产 `DefaultWindowContainer` 与 JVM 截图测试共用；
@@ -100,6 +113,9 @@ internal fun CabinetScreen(
     actions: FilesActions,
     modifier: Modifier = Modifier,
 ) {
+    // W1 长按拖拽整理状态在根组合持有：根 Box 末尾的拖拽阴影 overlay 与
+    // CabinetBrowse 内的来源栏 / 文件卡片共享同一份（同窗口 W1 DnD；跨窗 DnD skipped）。
+    val w1Drag = remember { W1DragState() }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -112,11 +128,135 @@ internal fun CabinetScreen(
             .padding(SpatialTokens.WindowPadding),
     ) {
         when (controller.route) {
-            CabinetRoute.BROWSE -> CabinetBrowse(controller, actions)
+            CabinetRoute.BROWSE -> CabinetBrowse(controller, actions, w1Drag)
             CabinetRoute.SMB_FORM -> SmbFormScreen(controller, actions)
             CabinetRoute.SETTINGS -> SettingsScreen(controller, actions)
         }
         CabinetOverlays(controller, actions)
+        W1DragShadowOverlay(w1Drag)
+    }
+}
+
+/**
+ * W1 同窗口长按拖拽整理状态（交互 Q1+C2，依据 docs/SPEC.md:124 F6.2、:92 F2.3）。
+ *
+ * 仅覆盖「主窗口内长按非目录文件卡片 → 拖到左侧来源行 → 松手复制到该来源根」：
+ * - [payload] 为被拖拽文件；[shadowOffset] 是拖拽阴影在根布局坐标系中的锚点；
+ * - [overSourceId] 是当前命中的来源行 id（驱动来源栏 2dp Accent 落点高亮）；
+ * - [cardBounds] / [sourceBounds] 记录卡片与来源行的 `boundsInRoot()` 矩形。
+ *
+ * 字段按任务约定：snapshot state 用 mutableStateOf，矩形表为普通 map（布局回调
+ * 高频写入，不进 snapshot）。手势回调在 Compose 主线程更新；松手走
+ * [FileCabinetController.confirmCopyMove] 的复制链路（move=false + RENAME），
+ * 拖拽语义永远是跨来源复制，不触发移动删源。
+ */
+private class W1DragState {
+    var payload by mutableStateOf<FileEntry?>(null)
+    var shadowOffset by mutableStateOf(Offset.Zero)
+    var overSourceId by mutableStateOf<String?>(null)
+
+    val cardBounds = mutableMapOf<String, Rect>()
+    val sourceBounds = mutableMapOf<String, Rect>()
+
+    /** 长按起拖：记录载荷并把阴影锚点放到手指按下处（卡片本地坐标 + 卡片根坐标原点）。 */
+    fun begin(entry: FileEntry, startLocal: Offset, cardTopLeftInRoot: Offset) {
+        payload = entry
+        shadowOffset = cardTopLeftInRoot + startLocal
+        overSourceId = null
+    }
+
+    /** 拖动中：[pointerInRoot] 为 `卡片根原点 + change.position` 的根坐标系指针点。 */
+    fun move(pointerInRoot: Offset) {
+        shadowOffset = pointerInRoot
+        overSourceId = hitTestSource(sourceBounds, pointerInRoot)
+    }
+
+    /** 松手：命中来源则建复制任务；无论是否命中都清空拖拽瞬态。 */
+    fun finish(controller: FileCabinetController, actions: FilesActions) {
+        val entry = payload
+        val targetSourceId = overSourceId
+        payload = null
+        overSourceId = null
+        if (entry != null && targetSourceId != null) {
+            actions.commit()
+            controller.confirmCopyMove(
+                entry = entry,
+                move = false,
+                targetSourceId = targetSourceId,
+                targetPath = "",
+                policy = FileCabinetController.NamePolicy.RENAME,
+            )
+        }
+    }
+
+    /** 手势取消（如手势被父级拦截）：只清瞬态，不建任务。 */
+    fun cancel() {
+        payload = null
+        overSourceId = null
+    }
+}
+
+/** 拖拽阴影尺寸（dp）/ 放大 / 不透明度（任务约定 168dp、scale 1.05、alpha .96）。 */
+private const val W1_DRAG_SHADOW_WIDTH_DP: Int = 168
+private const val W1_DRAG_SHADOW_SCALE: Float = 1.05f
+private const val W1_DRAG_SHADOW_ALPHA: Float = 0.96f
+
+/**
+ * 根 Box 末尾的拖拽阴影 overlay：[W1DragState.payload] 非空时在 [W1DragState.shadowOffset]
+ * 渲染简化玻璃卡（类型瓷砖 + 文件名），不接点击 / 手势——拖拽手势仍由原卡片的
+ * `detectDragGesturesAfterLongPress` 持有。容器铺满根 Box 内容区，用自身
+ * `positionInRoot()` 把 boundsInRoot 坐标系的锚点换算成容器内偏移（根 Box 双层
+ * WindowPadding 不影响定位正确性）。
+ */
+@Composable
+private fun W1DragShadowOverlay(drag: W1DragState) {
+    val entry = drag.payload ?: return
+    var containerCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { containerCoordinates = it },
+    ) {
+        val originInRoot = containerCoordinates?.positionInRoot() ?: Offset.Zero
+        Box(
+            modifier = Modifier
+                .offset {
+                    IntOffset(
+                        x = (drag.shadowOffset.x - originInRoot.x).roundToInt(),
+                        y = (drag.shadowOffset.y - originInRoot.y).roundToInt(),
+                    )
+                }
+                .width(W1_DRAG_SHADOW_WIDTH_DP.dp)
+                .graphicsLayer {
+                    scaleX = W1_DRAG_SHADOW_SCALE
+                    scaleY = W1_DRAG_SHADOW_SCALE
+                    alpha = W1_DRAG_SHADOW_ALPHA
+                }
+                .clip(RoundedCornerShape(SpatialTokens.RadiusPanel))
+                .spatialGlassSurface(
+                    shape = RoundedCornerShape(SpatialTokens.RadiusPanel),
+                    fill = SpatialTokens.GlassWindowStrong,
+                    // 拖拽阴影是浮在列表上的瞬态卡：始终实底，避免与下方卡片叠色。
+                    opaque = true,
+                )
+                .padding(SpatialTokens.Space3),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
+            ) {
+                FileTypeTile(entry, size = 40.dp)
+                Text(
+                    text = entry.name,
+                    fontSize = SpatialTokens.BodySmSize,
+                    fontWeight = SpatialTokens.StrongWeight,
+                    color = SpatialTokens.TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
     }
 }
 
@@ -125,13 +265,13 @@ internal fun CabinetScreen(
 // ----------------------------------------------------------------------
 
 @Composable
-private fun CabinetBrowse(controller: FileCabinetController, actions: FilesActions) {
+private fun CabinetBrowse(controller: FileCabinetController, actions: FilesActions, w1Drag: W1DragState) {
     val copy = controller.copy
     val context = LocalContext.current
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin)) {
         CabinetHeader(controller, actions)
         Row(modifier = Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin)) {
-            SourceRail(controller, actions)
+            SourceRail(controller, actions, w1Drag)
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 val source = controller.activeSource
                 if (source == null) {
@@ -151,7 +291,7 @@ private fun CabinetBrowse(controller: FileCabinetController, actions: FilesActio
                         },
                     )
                 } else {
-                    CabinetPane(controller, actions)
+                    CabinetPane(controller, actions, w1Drag)
                 }
             }
         }
@@ -216,7 +356,7 @@ private fun CabinetHeader(controller: FileCabinetController, actions: FilesActio
 // ----------------------------------------------------------------------
 
 @Composable
-private fun SourceRail(controller: FileCabinetController, actions: FilesActions) {
+private fun SourceRail(controller: FileCabinetController, actions: FilesActions, w1Drag: W1DragState) {
     val copy = controller.copy
     Column(
         modifier = Modifier
@@ -233,7 +373,13 @@ private fun SourceRail(controller: FileCabinetController, actions: FilesActions)
             color = SpatialTokens.TextMuted,
         )
         controller.sources.forEach { runtime ->
-            SourceRow(runtime, controller, actions)
+            SourceRow(
+                runtime = runtime,
+                controller = controller,
+                actions = actions,
+                dropHighlight = w1Drag.overSourceId == runtime.config.id,
+                onBoundsInRoot = { rect -> w1Drag.sourceBounds[runtime.config.id] = rect },
+            )
         }
         Spacer(Modifier.height(SpatialTokens.Space2))
         // v1.1 预告弱提示（不可点）：SMB 表单 / 状态机代码保留为 v1.1 基础，
@@ -278,7 +424,13 @@ private fun SmbComingHintRow(label: String) {
 }
 
 @Composable
-private fun SourceRow(runtime: SourceRuntime, controller: FileCabinetController, actions: FilesActions) {
+private fun SourceRow(
+    runtime: SourceRuntime,
+    controller: FileCabinetController,
+    actions: FilesActions,
+    dropHighlight: Boolean = false,
+    onBoundsInRoot: (Rect) -> Unit = {},
+) {
     val copy = controller.copy
     val selected = controller.activeSourceId == runtime.config.id
     val selectable = controller.isSourceSelectable(runtime)
@@ -308,6 +460,23 @@ private fun SourceRow(runtime: SourceRuntime, controller: FileCabinetController,
                 fill = if (selected) SpatialTokens.AccentSoft else SpatialTokens.GlassCard,
                 opaque = controller.opaqueSurfaces,
             )
+            // W1 拖拽落点高亮（Q1/C2）：命中来源行时在玻璃表面后叠 2dp Accent 描边，
+            // 与 RadiusPanel 同圆角；不改变行尺寸 / 布局，无瞬态截图帧。
+            .then(
+                if (dropHighlight) {
+                    Modifier.border(
+                        width = 2.dp,
+                        color = SpatialTokens.AccentSurface,
+                        shape = RoundedCornerShape(SpatialTokens.RadiusPanel),
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            // 记录来源行根坐标系矩形，供 hitTestSource 命中测试（拖拽阴影锚点同坐标系）。
+            .onGloballyPositioned { coordinates ->
+                onBoundsInRoot(coordinates.boundsInRoot())
+            }
             .spatialHoverEffect()
             .clickable(
                 enabled = selectable,
@@ -488,7 +657,7 @@ private fun FirstRunGuide(
 // ----------------------------------------------------------------------
 
 @Composable
-private fun CabinetPane(controller: FileCabinetController, actions: FilesActions) {
+private fun CabinetPane(controller: FileCabinetController, actions: FilesActions, w1Drag: W1DragState) {
     val copy = controller.copy
     val source = controller.activeSource ?: return
     // Item 4：grid/list 滚动状态提升到 CabinetPane，供 W1 键盘滚动快捷键与
@@ -574,7 +743,7 @@ private fun CabinetPane(controller: FileCabinetController, actions: FilesActions
         SortToolbar(controller)
         SourceBanners(controller, actions)
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            FileContent(controller, actions, gridState, listState)
+            FileContent(controller, actions, gridState, listState, w1Drag)
         }
     }
 }
@@ -808,6 +977,7 @@ private fun FileContent(
     actions: FilesActions,
     gridState: LazyGridState,
     listState: LazyListState,
+    w1Drag: W1DragState,
 ) {
     val copy = controller.copy
     val entries = controller.visibleEntries
@@ -857,7 +1027,7 @@ private fun FileContent(
                     verticalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
                 ) {
                     gridItems(entries, key = { it.id }) { entry ->
-                        FileGridCard(entry, controller, actions)
+                        FileGridCard(entry, controller, actions, w1Drag)
                     }
                 }
                 LazyBottomFade(Modifier.align(Alignment.BottomCenter))
@@ -880,7 +1050,7 @@ private fun FileContent(
                     verticalArrangement = Arrangement.spacedBy(SpatialTokens.Space2),
                 ) {
                     items(entries, key = { it.id }) { entry ->
-                        FileRow(entry, controller, actions)
+                        FileRow(entry, controller, actions, w1Drag)
                     }
                 }
                 LazyBottomFade(Modifier.align(Alignment.BottomCenter))
@@ -978,7 +1148,7 @@ private fun fileMeta(entry: FileEntry, controller: FileCabinetController, compac
 }
 
 @Composable
-private fun FileRow(entry: FileEntry, controller: FileCabinetController, actions: FilesActions) {
+private fun FileRow(entry: FileEntry, controller: FileCabinetController, actions: FilesActions, w1Drag: W1DragState) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -995,6 +1165,8 @@ private fun FileRow(entry: FileEntry, controller: FileCabinetController, actions
             .onFocusChanged { focusState ->
                 if (focusState.isFocused) controller.setKeyboardFocusEntry(entry.id)
             }
+            // W1 长按拖拽整理（Q1/C2）：仅非目录文件挂长按拖拽；目录保留点按下钻。
+            .w1LongPressDrag(entry, w1Drag, actions, controller)
             .padding(horizontal = SpatialTokens.Space4, vertical = SpatialTokens.Space2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(SpatialTokens.GapMin),
@@ -1028,7 +1200,7 @@ private fun FileRow(entry: FileEntry, controller: FileCabinetController, actions
 }
 
 @Composable
-private fun FileGridCard(entry: FileEntry, controller: FileCabinetController, actions: FilesActions) {
+private fun FileGridCard(entry: FileEntry, controller: FileCabinetController, actions: FilesActions, w1Drag: W1DragState) {
     // 卡片本体可点（打开 / 下钻）；「…」是右上角独立的紧凑溢出按钮（60dp 透明热区），
     // 不再与类型瓷砖并排成为两个等大色块。
     Box(
@@ -1047,6 +1219,8 @@ private fun FileGridCard(entry: FileEntry, controller: FileCabinetController, ac
             .onFocusChanged { focusState ->
                 if (focusState.isFocused) controller.setKeyboardFocusEntry(entry.id)
             }
+            // W1 长按拖拽整理（Q1/C2）：仅非目录文件挂长按拖拽；目录卡片保留点按下钻。
+            .w1LongPressDrag(entry, w1Drag, actions, controller)
             // glass 升级点② 密度收口：固定两行名后卡片变高，网格卡内边距 16→12dp，
             // 压缩卡片纵向密度、减小第二行在 680dp 视口的折叠量；商店 GazeDrop 焦点帧
             // 另用 1120x760dp 加高 qualifier（见 StoreScreenFixtures）让 ZIP 卡 meta
@@ -1086,6 +1260,51 @@ private fun FileGridCard(entry: FileEntry, controller: FileCabinetController, ac
         )
     }
 }
+
+/**
+ * W1 长按拖拽整理手势（Q1/C2，SPEC F6.2）：记录卡片根坐标系矩形，仅对
+ * `!entry.isDirectory` 挂 `detectDragGesturesAfterLongPress`——长按起拖后
+ * 跟随阴影 + 来源栏落点高亮，松手经 [W1DragState.finish] 建跨来源复制任务，
+ * 取消则清空瞬态。快速点按仍由卡片自身的 `clickable` 处理（预览 / 下钻不变）。
+ *
+ * 坐标约定（与任务接线一致）：`change.position` 是指针在卡片节点本地坐标系的
+ * 位置，加上 `cardBounds[entry.id].topLeft`（boundsInRoot）得到根坐标系锚点；
+ * 来源行矩形同为 boundsInRoot，[hitTestSource] 直接比较。
+ */
+private fun Modifier.w1LongPressDrag(
+    entry: FileEntry,
+    drag: W1DragState,
+    actions: FilesActions,
+    controller: FileCabinetController,
+): Modifier = this
+    .onGloballyPositioned { coordinates ->
+        drag.cardBounds[entry.id] = coordinates.boundsInRoot()
+    }
+    .then(
+        if (!entry.isDirectory) {
+            Modifier.pointerInput(entry.id) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { startOffset ->
+                        drag.begin(
+                            entry = entry,
+                            startLocal = startOffset,
+                            cardTopLeftInRoot = drag.cardBounds[entry.id]?.topLeft ?: Offset.Zero,
+                        )
+                        actions.commit()
+                    },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        val cardTopLeft = drag.cardBounds[entry.id]?.topLeft ?: Offset.Zero
+                        drag.move(cardTopLeft + change.position)
+                    },
+                    onDragEnd = { drag.finish(controller, actions) },
+                    onDragCancel = { drag.cancel() },
+                )
+            }
+        } else {
+            Modifier
+        },
+    )
 
 /** 点按文件：目录下钻；内置类型开 W2 预览；视频/音频/其他交外部应用。 */
 internal fun handleFileClick(entry: FileEntry, controller: FileCabinetController, actions: FilesActions) {

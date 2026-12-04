@@ -350,6 +350,53 @@ class FileCabinetControllerTest {
     }
 
     @Test
+    fun w1DragDropEquivalentCopyRunsRealFixtureCopyToGazeDrop() {
+        // Item 1 W1 长按拖拽整理的控制器等价路径：拖拽松手 =
+        // confirmCopyMove(move=false, targetSourceId=GazeDrop, targetPath="", RENAME)。
+        // 必须产生 COPY 任务，且复用真实复制链路把 README.md → README-copy.md
+        // 复制进 GazeDrop 夹具来源；拖拽是复制语义，源文件保留在本地来源。
+        val c = controller()
+        c.selectSource(CabinetFixtures.localSourceId())
+        val entry = c.entries.first { it.name == "README.md" }
+
+        val task = c.confirmCopyMove(
+            entry = entry,
+            move = false,
+            targetSourceId = CabinetFixtures.gazedropSourceId(),
+            targetPath = "",
+            policy = FileCabinetController.NamePolicy.RENAME,
+        )
+
+        assertEquals(io.github.boulea7.spatialfiles.core.model.TransferDirection.COPY, task.direction)
+        awaitTransferTerminal(c, task.id)
+        assertEquals(
+            io.github.boulea7.spatialfiles.core.model.TransferState.COMPLETED,
+            c.transfers.first { it.id == task.id }.state,
+        )
+
+        c.selectSource(CabinetFixtures.gazedropSourceId())
+        assertTrue(
+            "drag copy should land as README-copy.md in GazeDrop root",
+            c.entries.any { it.name == "README-copy.md" },
+        )
+
+        c.selectSource(CabinetFixtures.localSourceId())
+        assertTrue("copy (not move) must keep the source file", c.entries.any { it.name == "README.md" })
+        c.shutdown()
+    }
+
+    /** 轮询等待传输任务进入终态（夹具复制在 IO 协程异步执行）；超时抛断言。 */
+    private fun awaitTransferTerminal(c: FileCabinetController, id: String) {
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10)
+        while (System.nanoTime() < deadline) {
+            val task = c.transfers.firstOrNull { it.id == id }
+            if (task != null && task.isTerminal) return
+            Thread.sleep(2)
+        }
+        throw AssertionError("transfer $id did not reach terminal state; last=${c.transfers.firstOrNull { it.id == id }}")
+    }
+
+    @Test
     fun previewRoutingAndImageZoomBounds() {
         val c = controller()
         c.selectSource(CabinetFixtures.localSourceId())

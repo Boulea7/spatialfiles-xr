@@ -564,7 +564,7 @@ object FilesI18n {
         transferSpeedPattern = "{0}/s",
         transferPercentPattern = "{0}%",
         transferCompletedLine = "传输完成",
-        w2DropHint = "也可以把主窗口的文件拖到本窗口松手预览",
+        w2DropHint = "在主窗口长按文件卡片并拖到左侧来源，可把文件复制到该来源；点按文件仍会在本窗口预览。",
     )
 
     val EN: FilesCopy = FilesCopy(
@@ -837,7 +837,7 @@ object FilesI18n {
         transferSpeedPattern = "{0}/s",
         transferPercentPattern = "{0}%",
         transferCompletedLine = "Transfer completed",
-        w2DropHint = "You can also drag a file from the main window onto this window to preview it",
+        w2DropHint = "Long-press a file card in the main window and drag it onto a source in the left rail to copy it there; tapping a file still previews it in this window.",
     )
 
     fun forLocale(locale: AppLocale): FilesCopy = when (locale) {
